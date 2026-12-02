@@ -20,6 +20,7 @@ for DOS only. They need the VGA hardware.
 | --- | --- |
 | Linux | Tested. CI runs the tests in a pseudo-terminal. |
 | macOS 11 and later | Built. CI compiles and links the libraries and the tests on Linux with the `macos11` sysroot of the toolchain package. CI does not run them. |
+| NeXTSTEP 3.3 (68k and i386) | Built and tested. clang-retro/nextstep-sdk builds `libcurses.a`, `libcwin.a` and `libcxl.a` with its sysroot, and runs the tests in its emulator with no terminal. |
 | Haiku | Not tested. The terminal layer uses only POSIX functions, so it must work. The Haiku Terminal possibly does not send mouse reports. |
 
 ## How it works
