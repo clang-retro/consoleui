@@ -5,12 +5,18 @@
  */
 
 #include <ctype.h>
-#include <dos.h>
 #include "cxl-local.h"
+#ifdef __MSDOS__
+#include <dos.h>
+#else
+#include "term.h"
+#endif
 
 struct _kbinfo_t _kbinfo;
 int (*_cxl_helphook)(unsigned key);
 
+#ifdef __MSDOS__
+/* Wait for a key and return it: INT 16h function 0. */
 unsigned _cxl_biosget(void)
 {
     union REGS r;
@@ -19,6 +25,7 @@ unsigned _cxl_biosget(void)
     return r.x.ax;
 }
 
+/* Return 1 when a key is waiting: INT 16h function 1. */
 int _cxl_bioshit(void)
 {
     union REGS r;
@@ -26,6 +33,32 @@ int _cxl_bioshit(void)
     int86(0x16, &r, &r);
     return !(r.x.flags & 0x40); /* ZF clear: a key is waiting */
 }
+
+/* Nothing to do while the program waits for a key. */
+static void idle(void)
+{
+}
+#else
+/* Send the screen to the terminal, then wait for a key and return it. */
+unsigned _cxl_biosget(void)
+{
+    _cxl_flush();
+    return cui_term_getkey();
+}
+
+/* Send the screen to the terminal and return 1 when a key is waiting. */
+int _cxl_bioshit(void)
+{
+    _cxl_flush();
+    return cui_term_keyready();
+}
+
+/* Wait a short time for input while the program waits for a key. */
+static void idle(void)
+{
+    cui_term_idle(10);
+}
+#endif
 
 static int buffered(void)
 {
@@ -72,6 +105,8 @@ static unsigned rawkey(void)
         }
         if (_kbinfo.kbloop)
             _kbinfo.kbloop();
+        else
+            idle();
         if (buffered()) {
             _kbinfo.source = 1;
             k = pop_buffer();
@@ -158,6 +193,8 @@ void clearkeys(void)
         _cxl_biosget();
 }
 
+#ifdef __MSDOS__
+/* Return the BIOS shift flags. */
 unsigned kbstat(void)
 {
     union REGS r;
@@ -166,6 +203,7 @@ unsigned kbstat(void)
     return r.h.al;
 }
 
+/* Set and clear bits of the BIOS keyboard flags. */
 static void kbflag(unsigned char set, unsigned char clr)
 {
     unsigned char __far *f = (unsigned char __far *)MK_FP(0x40, 0x17);
@@ -173,6 +211,20 @@ static void kbflag(unsigned char set, unsigned char clr)
     /* Poll the keyboard so the BIOS updates the LEDs. */
     _cxl_bioshit();
 }
+#else
+/* Return the BIOS shift flags. */
+unsigned kbstat(void)
+{
+    return cui_term_shift();
+}
+
+/* A terminal does not let a program set Caps Lock or Num Lock. */
+static void kbflag(unsigned char set, unsigned char clr)
+{
+    (void)set;
+    (void)clr;
+}
+#endif
 
 void capson(void)  { kbflag(CAPSLOCK, 0); }
 void capsoff(void) { kbflag(0, CAPSLOCK); }
@@ -264,9 +316,14 @@ int scancode(int ch)
     return 0;
 }
 
+/* Return the BIOS clock, 18.2 ticks each second. */
 static unsigned long ticks(void)
 {
+#ifdef __MSDOS__
     return *(volatile unsigned long __far *)MK_FP(0x40, 0x6c);
+#else
+    return cui_term_ticks();
+#endif
 }
 
 int waitkey(void)
@@ -287,6 +344,8 @@ int waitkeyt(int duration)
             return -1;
         if (_kbinfo.kbloop)
             _kbinfo.kbloop();
+        else
+            idle();
     }
     return getxch() & 0xff;
 }
@@ -337,14 +396,29 @@ static void scr_tty(int ch, int attr)
         }
     }
     if (r >= _vinfo.numrows) {
-        union REGS g;
         r = _vinfo.numrows - 1;
-        g.x.ax = 0x0601;
-        g.h.bh = attr;
-        g.x.cx = 0;
-        g.h.dh = r;
-        g.h.dl = _vinfo.numcols - 1;
-        int86(0x10, &g, &g);
+#ifdef __MSDOS__
+        {
+            union REGS g;
+            g.x.ax = 0x0601;
+            g.h.bh = attr;
+            g.x.cx = 0;
+            g.h.dh = r;
+            g.h.dl = _vinfo.numcols - 1;
+            int86(0x10, &g, &g);
+        }
+#else
+        {
+            /* Scroll the screen up one line. */
+            unsigned line[256];
+            int i;
+            for (i = 1; i <= r; i++) {
+                _cxl_vgetn(i, 0, line, _vinfo.numcols);
+                _cxl_vputraw(i - 1, 0, line, _vinfo.numcols);
+            }
+            _cxl_vfill(r, 0, r, _vinfo.numcols - 1, CELL(' ', attr));
+        }
+#endif
     }
     _cxl_setcur(r, c);
 }

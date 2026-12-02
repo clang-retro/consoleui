@@ -5,6 +5,9 @@
  */
 
 #include "cwin-local.h"
+#ifndef __MSDOS__
+#include "term.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -159,6 +162,7 @@ BYTE cw_sys[CW_NCOLORS] = {
     0x08, /* SHADOW */
 };
 
+#ifdef __MSDOS__
 static uint16_t vseg;
 static uint16_t *shown;      /* what is in video memory */
 static uint16_t *saved;      /* the screen before cw_init */
@@ -208,6 +212,7 @@ mouse(uint16_t ax, uint16_t cx, uint16_t dx)
 
 static wptr video(unsigned i) { return (wptr)(((uint32_t)vseg << 16) | (uint16_t)(i * 2)); }
 
+/* Start the screen: save it, set the text mode and make the cell buffer. */
 void
 cw_init(void)
 {
@@ -255,6 +260,7 @@ cw_init(void)
     cw_inited = 1;
 }
 
+/* Put the screen back as it was before cw_init. */
 void
 CwShutdown(void)
 {
@@ -273,9 +279,13 @@ CwShutdown(void)
     cw_inited = 0;
 }
 
+/* Return the number of columns of the screen. */
 int CwScreenCols(void) { cw_setup(); return cw_cols; }
+/* Return the number of rows of the screen. */
 int CwScreenRows(void) { cw_setup(); return cw_rows; }
 
+/* Send the cells that changed to the screen and put the cursor at
+ * (curx, cury), or hide it when that position is not on the screen. */
 void
 cw_flush(int curx, int cury)
 {
@@ -307,7 +317,10 @@ cw_flush(int curx, int cury)
     }
 }
 
+/* Return the low 16 bits of the BIOS clock (18.2 ticks each second). */
 uint16_t cw_ticks(void) { return bda16(0x6c); }
+/* Return the BIOS clock (18.2 ticks each second). */
+DWORD cw_ticks32(void) { return *(volatile DWORD __far *)(((uint32_t)0x40 << 16) | 0x6c); }
 
 static BYTE
 keyReady(void)
@@ -324,8 +337,11 @@ int16(uint16_t ax)
     return ax;
 }
 
+/* Return the BIOS shift flags. */
 BYTE cw_shiftflags(void) { return (BYTE)int16(0x0200); }
 
+/* Get the next key or mouse event into *e. Return 0 when no event is
+ * waiting. */
 int
 cw_poll(struct cwev *e)
 {
@@ -382,6 +398,7 @@ cw_poll(struct cwev *e)
     return e->type != EV_NONE;
 }
 
+/* Wait a short time while the program has nothing to do. */
 void
 cw_idle(void)
 {
@@ -391,6 +408,106 @@ cw_idle(void)
     uint16_t ax = 0x1680;
     __asm__ __volatile__("int $0x2f" : "+a"(ax) : : "memory", "cc");
 }
+
+/* Ring the bell: the BIOS teletype beeps for a BEL. */
+static void beep(void) { int10(0x0e07, 0, 0, 0); }
+
+#else /* POSIX: the terminal layer of term/term.h. */
+
+static BYTE mbuttons;
+static uint16_t lastClick;
+static int lastX = -1, lastY;
+
+/* Open the terminal and make the screen buffer, once. */
+void
+cw_init(void)
+{
+    if (cw_inited)
+        return;
+    cui_term_open(&cw_cols, &cw_rows);
+    cw_buf = (uint16_t *)calloc((size_t)cw_cols * cw_rows, 2);
+    cw_mouse = (BYTE)cui_term_hasmouse();
+    /* No mouse pointer is drawn: the terminal shows its own. */
+    cw_mx = cw_my = -1;
+    cw_inited = 1;
+}
+
+/* Put the terminal back as it was. */
+void
+CwShutdown(void)
+{
+    if (!cw_inited)
+        return;
+    cui_term_close();
+    cw_inited = 0;
+}
+
+/* Return the number of columns of the screen. */
+int CwScreenCols(void) { cw_setup(); return cw_cols; }
+/* Return the number of rows of the screen. */
+int CwScreenRows(void) { cw_setup(); return cw_rows; }
+
+/* Copy the buffer to the terminal and put the cursor at (curx, cury), or
+ * hide it when that is off the screen. */
+void
+cw_flush(int curx, int cury)
+{
+    memcpy(cui_term_screen(), cw_buf, (size_t)cw_cols * cw_rows * 2);
+    cui_term_flush(curx, cury);
+}
+
+/* Return the BIOS clock, 18.2 ticks each second. */
+uint16_t cw_ticks(void) { return (uint16_t)cui_term_ticks(); }
+/* Return the BIOS clock with all 32 bits. */
+DWORD cw_ticks32(void) { return cui_term_ticks(); }
+
+/* Return the shift flags of the last key. */
+BYTE cw_shiftflags(void) { return (BYTE)cui_term_shift(); }
+
+/* Get the next key or mouse event into *e. Return 0 when there is none. */
+int
+cw_poll(struct cwev *e)
+{
+    memset(e, 0, sizeof *e);
+    if (cui_term_keyready()) {
+        e->type = EV_KEY;
+        e->key = cui_term_getkey();
+        e->shift = (BYTE)cui_term_shift();
+        return 1;
+    }
+    if (!cw_mouse)
+        return 0;
+    int x, y;
+    BYTE b = (BYTE)cui_term_mouse(&x, &y);
+    e->x = x;
+    e->y = y;
+    e->buttons = b;
+    if (b && !mbuttons) {
+        e->type = EV_DOWN;
+        uint16_t now = cw_ticks();
+        e->dbl = x == lastX && y == lastY && (uint16_t)(now - lastClick) <= 8;
+        lastClick = now;
+        lastX = e->dbl ? -1 : x;
+        lastY = y;
+    } else if (!b && mbuttons) {
+        e->type = EV_UP;
+        e->buttons = mbuttons;
+    } else if (x != cw_mx || y != cw_my) {
+        e->type = EV_MOVE;
+    }
+    mbuttons = b;
+    cw_mx = x;
+    cw_my = y;
+    return e->type != EV_NONE;
+}
+
+/* Wait a short time for input, when there is nothing to do. */
+void cw_idle(void) { cui_term_idle(10); }
+
+/* Ring the terminal's bell. */
+static void beep(void) { cui_term_beep(); }
+
+#endif
 
 int
 GetSystemMetrics(int index)
@@ -411,8 +528,7 @@ void
 MessageBeep(UINT type)
 {
     (void)type;
-    /* The BIOS teletype beeps for a BEL. */
-    int10(0x0e07, 0, 0, 0);
+    beep();
 }
 
 DWORD

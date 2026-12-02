@@ -9,6 +9,8 @@
 #include "cxl-local.h"
 #include "cxlprn.h"
 
+#ifdef __MSDOS__
+/* Send the character ch to the printer. */
 void lprintc(int ch)
 {
     union REGS r;
@@ -16,6 +18,26 @@ void lprintc(int ch)
     r.h.dl = ch;
     intdos(&r, &r);
 }
+#else
+#include <stdlib.h>
+/* Append the character to the file that CXL_PRINTER names. Without
+ * CXL_PRINTER the character is dropped. */
+void lprintc(int ch)
+{
+    static FILE *prn;
+    static int tried;
+    if (!tried) {
+        const char *name = getenv("CXL_PRINTER");
+        tried = 1;
+        prn = name ? fopen(name, "a") : NULL;
+    }
+    if (prn) {
+        fputc(ch, prn);
+        if (ch == '\n')
+            fflush(prn);
+    }
+}
+#endif
 
 void lprints(char *str)
 {

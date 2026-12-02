@@ -5,6 +5,9 @@
  */
 
 #include "tui-local.h"
+#ifndef __MSDOS__
+#include "term.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +19,7 @@ int curX = -1, curY;
 bool mouse;
 int mx, my;
 
+#ifdef __MSDOS__
 static uint16_t vseg;
 static uint16_t *saved;       /* the screen before init */
 static uint16_t savedCursor;  /* its cursor position */
@@ -221,6 +225,85 @@ release()
     uint16_t ax = 0x1680;
     __asm__ __volatile__("int $0x2f" : "+a"(ax) : : "memory", "cc");
 }
+#else /* POSIX: the terminal layer of term/term.h. */
+
+static unsigned char mbuttons;
+static uint16_t lastClickTick;
+static int lastClickX = -1, lastClickY;
+
+/* Open the terminal and make the screen buffer. */
+void
+init()
+{
+    cui_term_open(&cols, &rows);
+    buf = (uint16_t *)calloc((size_t)cols * rows, 2);
+    mouse = cui_term_hasmouse() != 0;
+    /* No mouse pointer is drawn: the terminal shows its own. */
+    mx = my = -1;
+}
+
+/* Put the terminal back as it was and free the buffer. */
+void
+done()
+{
+    cui_term_close();
+    free(buf);
+    buf = 0;
+}
+
+/* Copy the buffer to the terminal, with the cursor at (curX, curY). */
+void
+flush()
+{
+    memcpy(cui_term_screen(), buf, (size_t)cols * rows * 2);
+    cui_term_flush(curX, curY);
+}
+
+/* Get the next key or mouse event into e. Return false when there is
+ * none. */
+bool
+poll(Event &e)
+{
+    e = Event();
+    if (cui_term_keyready()) {
+        e.what = evKeyDown;
+        e.key = cui_term_getkey();
+        e.shift = (unsigned char)cui_term_shift();
+        return true;
+    }
+    if (!mouse)
+        return false;
+    int x, y;
+    unsigned char b = (unsigned char)cui_term_mouse(&x, &y);
+    e.x = x;
+    e.y = y;
+    e.buttons = b;
+    if (b && !mbuttons) {
+        e.what = evMouseDown;
+        uint16_t now = (uint16_t)cui_term_ticks();
+        e.dbl = x == lastClickX && y == lastClickY && (uint16_t)(now - lastClickTick) <= 8;
+        lastClickTick = now;
+        lastClickX = e.dbl ? -1 : x;
+        lastClickY = y;
+    } else if (!b && mbuttons) {
+        e.what = evMouseUp;
+        e.buttons = mbuttons;
+    } else if (x != mx || y != my) {
+        e.what = evMouseMove;
+    }
+    mbuttons = b;
+    mx = x;
+    my = y;
+    return e.what != evNothing;
+}
+
+/* Wait a short time for input, when there is nothing to do. */
+void
+release()
+{
+    cui_term_idle(10);
+}
+#endif
 } // namespace scr
 
 /* ---- Strings. ---- */

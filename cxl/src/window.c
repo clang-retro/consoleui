@@ -11,7 +11,9 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#ifdef __MSDOS__
 #include <dos.h>
+#endif
 #include <stdio.h>
 #include "cxl-local.h"
 

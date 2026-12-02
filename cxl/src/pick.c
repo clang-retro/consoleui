@@ -225,10 +225,12 @@ char *wpickfile(int srow, int scol, int erow, int ecol, int btype,
         if (n > 1 && dir[n - 1] != ':')
             dir[n - 1] = 0;
         if (dir[1] == ':' && dir[2] == 0) {
+#ifdef __MSDOS__
             union REGS r;
             r.h.ah = 0x0e;
             r.h.dl = toupper((unsigned char)dir[0]) - 'A';
             intdos(&r, &r);
+#endif
         } else if (chdir(dir)) {
             _cxl_werr(W_DOSERROR);
             return NULL;

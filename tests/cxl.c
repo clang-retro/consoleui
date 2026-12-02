@@ -8,13 +8,18 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef __MSDOS__
 #include <i86.h>
+#else
+#include "term.h"
+#endif
 #include "tcxl.h"
 
 static int fails;
 static char log_[2048];
 static int logn;
 
+/* Count a failure and log what when ok is 0. */
 static void check(int ok, const char *what)
 {
     if (!ok) {
@@ -23,9 +28,16 @@ static void check(int ok, const char *what)
     }
 }
 
+/* Return the cell at (row, col): the character in the low byte and the
+ * attribute in the high byte. On a terminal, read the screen of cells
+ * that CXL writes to. */
 static unsigned cell(int row, int col)
 {
+#ifdef __MSDOS__
     unsigned __far *v = MK_FP(_vinfo.videoseg, 0);
+#else
+    uint16_t *v = cui_term_screen();
+#endif
     return v[row * _vinfo.numcols + col];
 }
 
@@ -49,6 +61,7 @@ static int row_has(int row, int c1, int c2, const char *s)
     return 0;
 }
 
+/* Check the string functions. */
 static void test_strings(void)
 {
     char a[40];
@@ -69,6 +82,7 @@ static void test_strings(void)
     check(cvtci(a) == 42, "cvtic/cvtci");
 }
 
+/* Check the window functions and what they put on the screen. */
 static void test_windows(void)
 {
     WINDOW w1, w2;
@@ -102,8 +116,10 @@ static void test_windows(void)
 }
 
 static int saved;
+/* Count the calls of the menu item Save. */
 static void do_save(void) { saved++; }
 
+/* Check a menu driven by keys in the buffer. */
 static void test_menu(void)
 {
     int t;
@@ -133,6 +149,7 @@ static void test_menu(void)
     wclose();
 }
 
+/* Check a form driven by keys in the buffer. */
 static void test_form(void)
 {
     char name[11] = "          ";
@@ -151,6 +168,7 @@ static void test_form(void)
     wclose();
 }
 
+/* Check a pick list driven by keys in the buffer. */
 static void test_pick(void)
 {
     static char *items[] = { "Apple", "Banana", "Cherry", "Damson", NULL };
@@ -166,6 +184,7 @@ static void test_pick(void)
     check(i == -1, "wpickstr Esc");
 }
 
+/* Check the TCXL names of the functions. */
 static void test_tcxl(void)
 {
     WndT w;
@@ -188,6 +207,7 @@ static void test_tcxl(void)
     check(Key_F1 == 0x3b00 && Key_Esc == 0x011b, "key codes");
 }
 
+/* Run the checks and print the result. */
 int main(void)
 {
     TcxlInit();

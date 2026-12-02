@@ -2,7 +2,7 @@
 # Build it with `pip install -r .docs/requirements.txt` and `mkdocs serve`.
 INHERIT: .docs/base.yml
 site_name: consoleui
-site_description: Full-screen graphics and text-mode libraries for DOS programs made with clang-retro
+site_description: Full-screen graphics and text-mode libraries for DOS programs made with clang-retro, and for POSIX terminals
 site_url: https://clang-retro.github.io/consoleui/
 repo_url: https://github.com/clang-retro/consoleui
 repo_name: clang-retro/consoleui
@@ -28,6 +28,7 @@ nav:
   - CXL and TCXL: cxl.md
   - Turbo Vision: tvision.md
   - PDCurses: curses.md
+  - Linux and macOS terminals: terminals.md
   - Running the examples: running.md
   - Building and testing: building.md
   - Contributing: contributing.md

@@ -4,7 +4,11 @@
  * endwin(). */
 #include <curses.h>
 #include <panel.h>
+#ifdef __MSDOS__
 #include <i86.h>
+#else
+#include "term.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -19,15 +23,21 @@ static char msgs[16][64];
     }                                                                     \
   } while (0)
 
-/* The character and attribute bytes at a screen position. */
+/* Return the character and attribute bytes at a screen position. On DOS,
+ * read video memory. On a terminal, read what the terminal got. */
 static unsigned cell(int y, int x) {
+#ifndef __MSDOS__
+  return cui_term_shown(x, y);
+#else
   unsigned char mode = *(volatile unsigned char __far *)MK_FP(0x40, 0x49);
   unsigned seg = mode == 7 ? 0xb000 : 0xb800;
   return ((volatile unsigned short __far *)MK_FP(seg, 0))[y * COLS + x];
+#endif
 }
 #define CH(y, x) (cell(y, x) & 0xff)
 #define AT(y, x) (cell(y, x) >> 8)
 
+/* Return 1 when the screen has s at row y, from column x. */
 static int row_is(int y, int x, const char *s) {
   for (; *s; s++, x++)
     if (CH(y, x) != (unsigned char)*s)
@@ -35,6 +45,7 @@ static int row_is(int y, int x, const char *s) {
   return 1;
 }
 
+/* Run the checks and print the result. */
 int main(void) {
   initscr();
   cbreak();

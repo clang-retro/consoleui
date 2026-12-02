@@ -4,17 +4,27 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
-#include <dos.h>
 #include <stdio.h>
 #include "cxl-local.h"
+#ifdef __MSDOS__
+#include <dos.h>
+#else
+#include <stdint.h>
+#include "term.h"
+#endif
 
 struct _vinfo_t _vinfo = {
     0xb800, V_CGA, 25, 80, 8, 8, 0, 0, 0, 0, 1, 0
 };
 
-static unsigned __far *cellp(int row, int col)
+#ifdef __MSDOS__
+
+typedef unsigned __far vcell_t;
+
+/* Return a pointer to the cell at (row, col) of the screen. */
+static vcell_t *cellp(int row, int col)
 {
-    return (unsigned __far *)MK_FP(_vinfo.videoseg,
+    return (vcell_t *)MK_FP(_vinfo.videoseg,
                                    ((unsigned)row * _vinfo.numcols + col) * 2);
 }
 
@@ -28,6 +38,7 @@ static void retrace(void)
         ;
 }
 
+/* Move the cursor to (row, col) through the BIOS. */
 static void bios_cursor(int row, int col)
 {
     union REGS r;
@@ -38,6 +49,7 @@ static void bios_cursor(int row, int col)
     int86(0x10, &r, &r);
 }
 
+/* Return the cursor position from the BIOS: row << 8 | column. */
 static unsigned bios_cursor_get(void)
 {
     union REGS r;
@@ -47,6 +59,7 @@ static unsigned bios_cursor_get(void)
     return r.x.dx;
 }
 
+/* Write the cell at the cursor through the BIOS. */
 static void bios_put(unsigned cell)
 {
     union REGS r;
@@ -58,6 +71,7 @@ static void bios_put(unsigned cell)
     int86(0x10, &r, &r);
 }
 
+/* Read the cell at the cursor through the BIOS. */
 static unsigned bios_get(void)
 {
     union REGS r;
@@ -66,6 +80,60 @@ static unsigned bios_get(void)
     int86(0x10, &r, &r);
     return r.x.ax;
 }
+
+#else /* POSIX: the screen of the terminal layer (term/term.h). */
+
+typedef uint16_t vcell_t;
+
+static int cur_row, cur_col;   /* the cursor */
+static unsigned cur_shape = 0x0607; /* its shape; 0x20 in the high byte hides it */
+
+/* Return a pointer to the cell at row, col of the terminal's screen. */
+static vcell_t *cellp(int row, int col)
+{
+    return cui_term_screen() + (unsigned)row * _vinfo.numcols + col;
+}
+
+/* A terminal has no snow: nothing to wait for. */
+static void retrace(void)
+{
+}
+
+/* Move the cursor. The terminal gets it at the next flush. */
+static void bios_cursor(int row, int col)
+{
+    cur_row = row;
+    cur_col = col;
+}
+
+/* Return the cursor as row << 8 | column. */
+static unsigned bios_cursor_get(void)
+{
+    return (unsigned)cur_row << 8 | (unsigned)cur_col;
+}
+
+/* Write a cell at the cursor. */
+static void bios_put(unsigned cell)
+{
+    *cellp(cur_row, cur_col) = (vcell_t)cell;
+}
+
+/* Read the cell at the cursor. */
+static unsigned bios_get(void)
+{
+    return *cellp(cur_row, cur_col);
+}
+
+/* Send the screen and the cursor to the terminal. */
+void _cxl_flush(void)
+{
+    if (cur_shape & 0x2000)
+        cui_term_flush(-1, -1);
+    else
+        cui_term_flush(cur_col, cur_row);
+}
+
+#endif
 
 int mapattr(int attr)
 {
@@ -137,7 +205,7 @@ void _cxl_vgetn(int row, int col, unsigned *dst, int n)
         return;
     }
     {
-        unsigned __far *p = cellp(row, col);
+        vcell_t *p = cellp(row, col);
         for (i = 0; i < n; i++)
             dst[i] = p[i];
     }
@@ -156,7 +224,7 @@ void _cxl_vputraw(int row, int col, const unsigned *src, int n)
         return;
     }
     {
-        unsigned __far *p = cellp(row, col);
+        vcell_t *p = cellp(row, col);
         for (i = 0; i < n; i++)
             p[i] = src[i];
     }
@@ -183,7 +251,7 @@ void _cxl_vfill(int srow, int scol, int erow, int ecol, unsigned cell)
     if (!_vinfo.usebios && !_vinfo.cgasnow) {
         cell = mapcell(cell);
         for (r = srow; r <= erow; r++) {
-            unsigned __far *p = cellp(r, scol);
+            vcell_t *p = cellp(r, scol);
             for (c = scol; c <= ecol; c++)
                 *p++ = cell;
         }
@@ -391,6 +459,8 @@ void revattr(int count)
 /* Cursor shape. */
 static unsigned saved_shape = 0x0607;
 
+#ifdef __MSDOS__
+/* Set *sline and *eline to the first and last scan line of the cursor. */
 void getcursz(int *sline, int *eline)
 {
     union REGS r;
@@ -401,6 +471,7 @@ void getcursz(int *sline, int *eline)
     *eline = r.h.cl;
 }
 
+/* Set the first and last scan line of the cursor. */
 void setcursz(int sline, int eline)
 {
     union REGS r;
@@ -409,6 +480,22 @@ void setcursz(int sline, int eline)
     r.h.cl = eline;
     int86(0x10, &r, &r);
 }
+
+#else
+/* Set *sline and *eline to the first and last scan line of the cursor. */
+void getcursz(int *sline, int *eline)
+{
+    *sline = cur_shape >> 8;
+    *eline = cur_shape & 0xff;
+}
+
+/* Set the first and last scan line of the cursor. */
+void setcursz(int sline, int eline)
+{
+    cur_shape = (unsigned)(sline & 0xff) << 8 | (unsigned)(eline & 0xff);
+}
+
+#endif
 
 void hidecur(void)
 {
@@ -440,6 +527,7 @@ void lgcursor(void)
     setcursz(0, cell_height() - 1);
 }
 
+#ifdef __MSDOS__
 /* Video modes and adapters. */
 int vidmode(void)
 {
@@ -449,6 +537,7 @@ int vidmode(void)
     return r.h.al;
 }
 
+/* Set the video mode mode_code. */
 void mode(int mode_code)
 {
     union REGS r;
@@ -469,6 +558,7 @@ static int is_hercules(void)
     return 0;
 }
 
+/* Return the type of the video adapter. */
 int vidtype(void)
 {
     union REGS r;
@@ -510,6 +600,7 @@ mono:
     return V_MDA;
 }
 
+/* Find the video adapter and fill in _vinfo. Return 0. */
 int videoinit(void)
 {
     union REGS r;
@@ -558,6 +649,46 @@ int videoinit(void)
     return _vinfo.adapter;
 }
 
+#else
+/* Video modes and adapters: a terminal is a color text screen. */
+int vidmode(void)
+{
+    return 3;
+}
+
+/* Set the video mode mode_code. */
+void mode(int mode_code)
+{
+    (void)mode_code;
+}
+
+/* Return the type of the video adapter. */
+int vidtype(void)
+{
+    return V_VGA;
+}
+
+/* Find the video adapter and fill in _vinfo. Return 0. */
+int videoinit(void)
+{
+    int c = 80, r = 25;
+    cui_term_open(&c, &r);
+    _vinfo.adapter = V_VGA;
+    _vinfo.mono = 0;
+    _vinfo.videoseg = 0;
+    _vinfo.mapattr = 0;
+    _vinfo.cgasnow = 0;
+    _vinfo.usebios = 0;
+    _vinfo.numcols = (unsigned char)c;
+    _vinfo.numrows = (unsigned char)r;
+    _vinfo.cwidth = 8;
+    _vinfo.cheight = 16;
+    _vinfo.dvexist = 0;
+    return _vinfo.adapter;
+}
+
+#endif
+
 int setvparam(int setting)
 {
     switch (setting) {
@@ -585,6 +716,8 @@ int setvparam(int setting)
     return 0;
 }
 
+#ifdef __MSDOS__
+/* Set the number of screen rows to numlines. Return 0 on success. */
 int setlines(int numlines)
 {
     union REGS r;
@@ -621,6 +754,16 @@ int setlines(int numlines)
     _vinfo.cheight = (numlines == 25) ? peekb(0x40, 0x85) : 8;
     return _vinfo.numrows != numlines;
 }
+
+#else
+/* Set the number of screen rows to numlines. Return 0 on success. */
+int setlines(int numlines)
+{
+    /* A terminal keeps its own size. */
+    return _vinfo.numrows != numlines;
+}
+
+#endif
 
 char *attr2text(int attr)
 {

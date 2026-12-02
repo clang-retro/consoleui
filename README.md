@@ -10,6 +10,9 @@ BGI, Microsoft C and Fastgraph graphics, PDCurses, a text-mode Windows API
 They work in all memory models that have space for them. The toolchain
 package has them in its DOS sysroot.
 
+The text-mode libraries also work in Linux and macOS terminals. Refer to
+[docs/terminals.md](docs/terminals.md).
+
 ## Quick start
 
 ```sh
@@ -21,6 +24,7 @@ clang --config=dos.cfg -mcmodel=small -Os menu.c -lcurses -o menu.exe
 
 - [The libraries](docs/libraries.md)
 - [Building and testing](docs/building.md)
+- [Linux and macOS terminals](docs/terminals.md)
 - [Documentation site](https://clang-retro.github.io/consoleui/)
 
 ## License

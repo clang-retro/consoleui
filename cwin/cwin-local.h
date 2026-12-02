@@ -109,6 +109,7 @@ void cw_flush(int curx, int cury);
 int cw_poll(struct cwev *e);
 void cw_idle(void);
 uint16_t cw_ticks(void);
+DWORD cw_ticks32(void);
 BYTE cw_shiftflags(void);
 void cw_put(const RECT *clip, int x, int y, BYTE ch, BYTE attr);
 void cw_fill(const RECT *clip, int x, int y, int w, int h, BYTE ch, BYTE attr);

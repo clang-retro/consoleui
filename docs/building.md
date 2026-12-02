@@ -1,5 +1,8 @@
 # Building and testing
 
+This page is about the DOS libraries. For Linux and macOS terminals,
+refer to [Linux, macOS and other POSIX terminals](terminals.md).
+
 ## What you need
 
 - The clang-retro toolchain: clang, clang++, llvm-ar and JWlink. The
