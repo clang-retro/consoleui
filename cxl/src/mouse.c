@@ -4,25 +4,88 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
-#include <dos.h>
 #include "cxl-local.h"
+#ifdef __MSDOS__
+#include <dos.h>
+#else
+#include "term.h"
+#endif
 
 int _mouse = MS_NONE;
 int _cxl_mrow = -1, _cxl_mcol = -1;
 static int present;
 
+#ifdef __MSDOS__
+/* Call the mouse driver: INT 33h. */
 static void m33(union REGS *r)
 {
     int86(0x33, r, r);
 }
 
+/* Return 1 when INT 33h points to a mouse driver. */
+static int driver(void)
+{
+    return _dos_getvect(0x33) != 0;
+}
+#else
+/* The registers of an INT 33h call. */
+union REGS {
+    struct {
+        unsigned short ax, bx, cx, dx, si, di;
+    } x;
+};
+
+/* Do the INT 33h functions that CXL uses with the mouse reports of the
+ * terminal. Positions are in pixels: 8 for each cell. */
+static void m33(union REGS *r)
+{
+    static int lastx, lasty;
+    int x, y;
+    unsigned n;
+    switch (r->x.ax) {
+    case 0: /* reset */
+        r->x.ax = cui_term_hasmouse() ? 0xffff : 0;
+        r->x.bx = 2;
+        cui_term_mouse(&lastx, &lasty);
+        break;
+    case 3: /* status */
+        r->x.bx = (unsigned short)cui_term_mouse(&x, &y);
+        r->x.cx = (unsigned short)(x * 8);
+        r->x.dx = (unsigned short)(y * 8);
+        break;
+    case 5: /* presses */
+    case 6: /* releases */
+        n = cui_term_mousecount(r->x.bx == 1 ? CUI_RIGHT : CUI_LEFT, r->x.ax == 6, &x, &y);
+        r->x.ax = (unsigned short)cui_term_mouse(0, 0);
+        r->x.bx = (unsigned short)n;
+        r->x.cx = (unsigned short)(x * 8);
+        r->x.dx = (unsigned short)(y * 8);
+        break;
+    case 11: /* motion, in mickeys: 8 for each pixel */
+        cui_term_mouse(&x, &y);
+        r->x.cx = (unsigned short)((x - lastx) * 64);
+        r->x.dx = (unsigned short)((y - lasty) * 64);
+        lastx = x;
+        lasty = y;
+        break;
+    default: /* the pointer, bounds and speed: the terminal has its own */
+        break;
+    }
+}
+
+/* Return 1 when the terminal sends mouse reports. */
+static int driver(void)
+{
+    return cui_term_hasmouse();
+}
+#endif
+
 int msinit(void)
 {
     union REGS r;
-    void(__interrupt __far * v)() = _dos_getvect(0x33);
     present = 0;
     _mouse = MS_NONE;
-    if (!v)
+    if (!driver())
         return 0;
     r.x.ax = 0;
     m33(&r);

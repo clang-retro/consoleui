@@ -1666,8 +1666,7 @@ DWORD GetMessageTime(void) { return msgTime; }
 DWORD
 GetTickCount(void)
 {
-    DWORD t = *(volatile DWORD __far *)(((uint32_t)0x40 << 16) | 0x6c);
-    return t * 55;
+    return cw_ticks32() * 55;
 }
 
 LRESULT

@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include <cwin.h>
+#ifndef __MSDOS__
+#include "term.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -14,6 +17,7 @@ static int fails, line[32], nfail;
 
 static int created, destroyed, sized, painted, lastCmd, lastNotify, timers;
 
+/* The window procedure of the test window: count the messages. */
 static LRESULT
 testProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -52,15 +56,21 @@ testProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProc(h, msg, wp, lp);
 }
 
-/* A cell of video memory, character in the low byte. */
+/* Return a cell of video memory, character in the low byte. On a
+ * terminal, return the cell that the terminal got. */
 static unsigned
 cell(int x, int y)
 {
+#ifndef __MSDOS__
+    return cui_term_shown(x, y);
+#else
     unsigned char mode = *(volatile unsigned char __far *)0x00400049L;
     unsigned long seg = mode == 7 ? 0xb000 : 0xb800;
     return *(volatile unsigned __far *)((seg << 16) | (unsigned)((y * CwScreenCols() + x) * 2));
+#endif
 }
 
+/* Return 1 when the screen has s at row y, from column x. */
 static int
 screenHas(int x, int y, const char *s)
 {
@@ -74,6 +84,7 @@ enum { ID_NAME = 10, ID_CHECK, ID_R1, ID_R2, ID_LIST };
 static char gotName[32];
 static int gotCheck, gotRadio, gotList, initSeen;
 
+/* The dialog procedure of the test dialog: keep what the controls hold. */
 static BOOL
 dlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -122,6 +133,7 @@ static const struct key *script;
 static int scriptLen, scriptPos;
 static UINT scriptTimer;
 
+/* The timer procedure that sends the next key of the script. */
 static void
 typist(HWND h, UINT msg, UINT id, DWORD time)
 {
@@ -137,6 +149,7 @@ typist(HWND h, UINT msg, UINT id, DWORD time)
     PostMessage(GetFocus(), k->msg, k->v, 0);
 }
 
+/* Start to send the n keys of k, one for each timer event. */
 static void
 type(const struct key *k, int n)
 {
@@ -148,6 +161,7 @@ type(const struct key *k, int n)
     scriptTimer = SetTimer(0, 0, 55, typist);
 }
 
+/* Run the checks and print the result. */
 int
 main(void)
 {

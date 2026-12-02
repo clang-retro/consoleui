@@ -11,7 +11,12 @@
 #define __CXLDEF_H
 
 #include <stddef.h>
+#ifdef __MSDOS__
 #include <i86.h>
+#elif !defined(__far)
+/* No segments outside DOS: a far pointer is a plain pointer. */
+#define __far
+#endif
 
 #ifdef __cplusplus
 extern "C" {

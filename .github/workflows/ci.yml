@@ -1,5 +1,6 @@
 # Build the consoleui libraries with the nightly clang-retro toolchain and
-# run the tests.
+# run the tests. Also build the text-mode libraries for Linux and macOS
+# terminals, and run their tests on Linux.
 #
 # The setup-toolchain action of clang-retro/dos-sdk gets the nightly
 # toolchain package. The job builds the libraries into a copy of the
@@ -63,3 +64,72 @@ jobs:
         run: |
           BIN=$CLANG_RETRO/bin SYSROOT=$PWD/sysroot EMU2=$PWD/emu2/emu2 DOSBOX=dosbox \
             WORK=$PWD/build-tests sh tests/run-tests.sh
+
+  # The text-mode libraries on a Linux terminal: build them with the host
+  # compiler and run the tests in a pseudo-terminal.
+  linux:
+    name: Build and test (Linux, ${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cc: gcc
+            cxx: g++
+          - cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install CMake and ncursesw
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake libncurses-dev
+      - name: Build the libraries
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          sh scripts/build-posix.sh prefix
+          sh tools/fetch-tvision.sh tvision-src
+          TVISION_SRC=$PWD/tvision-src sh scripts/build-tvision-posix.sh prefix
+      - name: Run the tests
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: sh tests/run-posix-tests.sh prefix
+
+  # macOS 11 and later (x86_64 and arm64), on a Linux runner: clang 18 and
+  # ld64.lld compile and link the libraries and the tests against the
+  # macos11 sysroot of the nightly (the clean-room SDK of
+  # clang-retro/macosx-sdk). Linux cannot run the tests.
+  macos:
+    name: Build (macOS, ${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Puts the macos11 sysroot in $CLANG_RETRO/macos11.
+      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+        with:
+          sysroots: macos11
+      - name: Install clang 18 and lld 18
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang-18 lld-18 llvm-18
+      - name: Build the libraries and the tests
+        run: |
+          flags="--target=${{ matrix.arch }}-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX11.sdk -fuse-ld=lld"
+          export CC="clang-18 $flags" CXX="clang++-18 $flags" AR=llvm-ar-18
+          export CFLAGS="-O2 -Wno-unused-command-line-argument"
+          sh scripts/build-posix.sh prefix
+          NO_RUN=1 sh tests/run-posix-tests.sh prefix
+          file build-posix-tests/curses build-posix-tests/cwin build-posix-tests/cxl

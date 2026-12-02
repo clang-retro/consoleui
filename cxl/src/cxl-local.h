@@ -7,7 +7,9 @@
 #ifndef CXL_LOCAL_H
 #define CXL_LOCAL_H
 
+#ifdef __MSDOS__
 #include <i86.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +43,14 @@ void     _cxl_restore_at(const int *buf, int srow, int scol);
 /* box.c */
 extern const unsigned char _cxl_boxch[6][7]; /* tl tr bl br top bottom side */
 void     _cxl_box(int srow, int scol, int erow, int ecol, int btype, int attr);
+
+#ifndef __MSDOS__
+/* video.c: send the screen and the cursor to the terminal. */
+void     _cxl_flush(void);
+/* misc.c: wait ms milliseconds, as delay() of <dos.h>. */
+void     _cxl_msleep(unsigned ms);
+#define delay(ms) _cxl_msleep(ms)
+#endif
 
 /* keyboard.c */
 extern int (*_cxl_helphook)(unsigned key); /* help hot key, set by whelpdef */

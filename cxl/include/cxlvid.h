@@ -7,7 +7,12 @@
 #ifndef __CXLVID_H
 #define __CXLVID_H
 
+#ifdef __MSDOS__
 #include <i86.h>
+#elif !defined(__far)
+/* No segments outside DOS: a far pointer is a plain pointer. */
+#define __far
+#endif
 
 #ifdef __cplusplus
 extern "C" {
