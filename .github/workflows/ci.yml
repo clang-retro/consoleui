@@ -1,0 +1,65 @@
+# Build the consoleui libraries with the nightly clang-retro toolchain and
+# run the tests.
+#
+# The setup-toolchain action of clang-retro/dos-sdk gets the nightly
+# toolchain package. The job builds the libraries into a copy of the
+# package's i8086-msdos sysroot, then runs tests/run-tests.sh: the screen
+# tests in emu2 and the <graph.h> test in DOSBox.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # emu2 runs the 16-bit DOS tests. This is the commit that the toolchain
+  # workflow of clang-retro/dos-sdk uses.
+  EMU2_REPO: https://github.com/dmsc/emu2
+  EMU2_SHA: 9d8698d06e67359bc8b230c2d19d5b1503e60819
+
+jobs:
+  # Build the libraries into the DOS sysroot and run the tests.
+  dos:
+    name: Build and test (i8086-msdos)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
+      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - name: Install DOSBox
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends dosbox
+      - name: Get emu2
+        id: emu2
+        uses: actions/cache@v4
+        with:
+          path: emu2/emu2
+          key: emu2-${{ env.EMU2_SHA }}
+      - name: Build emu2
+        if: steps.emu2.outputs.cache-hit != 'true'
+        run: |
+          git init -q emu2
+          git -C emu2 fetch -q --depth 1 "$EMU2_REPO" "$EMU2_SHA"
+          git -C emu2 checkout -q FETCH_HEAD
+          make -C emu2 -j"$(nproc)"
+      - name: Build the libraries
+        run: |
+          cp -R "$CLANG_RETRO/i8086-msdos" sysroot
+          BIN=$CLANG_RETRO/bin WORK=$PWD/build sh build-sysroot.sh sysroot
+      - name: Run the tests
+        run: |
+          BIN=$CLANG_RETRO/bin SYSROOT=$PWD/sysroot EMU2=$PWD/emu2/emu2 DOSBOX=dosbox \
+            WORK=$PWD/build-tests sh tests/run-tests.sh

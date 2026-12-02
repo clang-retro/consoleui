@@ -1,0 +1,14 @@
+# The API reference of the documentation site (api/), run by .docs/hooks.py
+# from the repository's root after `mkdocs build`.
+@INCLUDE               = .docs/Doxyfile.base
+PROJECT_NAME           = "consoleui"
+PROJECT_BRIEF          = "DOS libraries: graphics, cwin, tui, CXL and the PDCurses headers"
+INPUT                  = graphics \
+                         cwin \
+                         tui \
+                         cxl/include \
+                         cxl/src \
+                         curses/curses.h \
+                         curses/panel.h
+FILE_PATTERNS          = *.h *.c *.cpp
+OPTIMIZE_OUTPUT_FOR_C  = NO
