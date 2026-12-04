@@ -25,6 +25,7 @@ nav:
   - API reference: api/index.html
   - All clang-retro projects: https://clang-retro.github.io/
   - The libraries: libraries.md
+  - Character Windows: cwin.md
   - CXL and TCXL: cxl.md
   - Turbo Vision: tvision.md
   - PDCurses: curses.md

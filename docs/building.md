@@ -37,7 +37,7 @@ The script installs these files:
 | --- | --- |
 | `include/graphics.h`, `graph.h`, `fastgraf.h` | the graphics headers |
 | `include/curses.h`, `panel.h` | PDCurses |
-| `include/cwin.h`, `tui.h`, `cxl*.h`, `tcxl*.h` | the window libraries |
+| `include/cwin.h`, `cwindows.h`, `csdm.h`, `cwdrv.h`, `tui.h`, `cxl*.h`, `tcxl*.h` | the window libraries |
 | `include/tvision/` | Turbo Vision |
 | `lib/<model>/libgraph.a`, `libcurses.a`, `libpanel.a`, `libcwin.a`, `libtui.a`, `libcxl.a` | the libraries for each model |
 | `lib/<model>/libtvision.a` | Turbo Vision, for medium, large, huge and huge16 |

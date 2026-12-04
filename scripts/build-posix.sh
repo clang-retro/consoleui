@@ -1,8 +1,9 @@
 #!/bin/sh
-# Build PDCurses (libcurses.a, libpanel.a), the character window system
+# Build PDCurses (libcurses.a, libpanel.a), Character Windows
 # (libcwin.a), the text window toolkit (libtui.a) and the CXL/TCXL
 # compatible library (libcxl.a) for a POSIX terminal (Linux and others):
-#   $PREFIX/include/curses.h, panel.h, cwin.h, tui.h, cxl*.h, tcxl*.h
+#   $PREFIX/include/curses.h, panel.h, cwin.h, cwindows.h, cwdrv.h, csdm.h,
+#   tui.h, cxl*.h, tcxl*.h
 #   $PREFIX/lib/libcurses.a, libpanel.a, libcwin.a, libtui.a, libcxl.a
 # Each library contains the terminal layer (term/term.c), so a program
 # links with one library and nothing more.
@@ -42,7 +43,7 @@ lib() {
 }
 
 mkdir -p "$PREFIX/include" "$PREFIX/lib"
-cp "$root/cwin/cwin.h" "$root/curses/curses.h" "$root/curses/panel.h" "$PREFIX/include/"
+cp "$root/cwin/cwin.h" "$root/cwin/cwindows.h" "$root/cwin/cwdrv.h" "$root/cwin/csdm.h" "$root/curses/curses.h" "$root/curses/panel.h" "$PREFIX/include/"
 cp "$root"/cxl/include/*.h "$PREFIX/include/"
 lib curses "$CC" "-std=gnu99 -I$root/curses -I$root/curses/term" \
   "$root"/curses/pdcurses/*.c "$root"/curses/term/*.c

@@ -1,6 +1,8 @@
-/* <cwin.h> without a person: windows, messages, controls, menus, a modal
- * dialog driven by posted keys, a message box, and what reaches video
- * memory. Prints ALL PASSED.
+/* Character Windows (<cwin.h>) without a person: static windows, drawing,
+ * colors, messages, the focus, edit windows, list boxes, scroll bars,
+ * menus driven by inserted keys, accelerators, the alarm, SDM dialogs and
+ * CABs, MessageBox, overlapping windows, and what reaches the screen.
+ * Prints ALL PASSED.
  *
  * Copyright (c) 2026 clang-retro contributors
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -10,54 +12,155 @@
 #include "term.h"
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int fails, line[32], nfail;
 #define CHECK(c) do { if (!(c) && nfail < 32) line[nfail++] = __LINE__, fails++; } while (0)
 
-static int created, destroyed, sized, painted, lastCmd, lastNotify, timers;
+static int paintsMain, paintsBox, userMsg, lastChar, lastKk, setFocus, killFocus;
+static int lastCmd, lastCmdHi, initPopup, menuSelect, menuInactive, disabledCmd, alarms;
+static int enChange, lbCmd, lbLbn, lbLbr;
 
-/* The window procedure of the test window: count the messages. */
-static LRESULT
-testProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+/* Send the keys of s to the keyboard input as WM_CHAR messages. */
+static void
+typeText(const char *s)
 {
-    switch (msg) {
-    case WM_CREATE:
-        created++;
-        CHECK(((CREATESTRUCT *)(LPVOID)lp)->lpCreateParams == (LPVOID)&created);
-        return 0;
-    case WM_SIZE:
-        sized++;
-        return 0;
-    case WM_PAINT: {
-        PAINTSTRUCT ps;
-        HDC dc = BeginPaint(h, &ps);
-        CwSetTextAttr(dc, 0x1e);
-        TextOut(dc, 0, 0, "PAINT", 5);
-        RECT r = { 0, 1, 10, 2 };
-        DrawText(dc, "&Hot", -1, &r, DT_SINGLELINE | DT_CENTER);
-        EndPaint(h, &ps);
-        painted++;
-        return 0;
-    }
-    case WM_COMMAND:
-        lastCmd = (int)wp;
-        lastNotify = HIWORD(lp);
-        return 0;
-    case WM_TIMER:
-        timers++;
-        KillTimer(h, wp);
-        PostQuitMessage(7);
-        return 0;
-    case WM_DESTROY:
-        destroyed++;
-        return 0;
-    }
-    return DefWindowProc(h, msg, wp, lp);
+    for (; *s; s++)
+        InsertKeyboardMessage(WM_CHAR, (BYTE)*s, 0);
 }
 
-/* Return a cell of video memory, character in the low byte. On a
- * terminal, return the cell that the terminal got. */
+/* Send one key (a character or a VK) with the shift states kk. */
+static void
+key(WPARAM w, WORD kk)
+{
+    InsertKeyboardMessage(WM_CHAR, w, (LPARAM)MAKELONG(1, kk));
+}
+
+/* Dispatch all messages that are waiting. */
+static void
+pump(void)
+{
+    MSG msg;
+    while (PeekMessage(&msg))
+        DispatchMessage(&msg);
+}
+
+/* The window procedure of the main window: count the messages. */
+static LONG FAR PASCAL
+MainProc(PWND pwnd, WORD message, WPARAM wParam, LPARAM lParam)
+{
+    switch (message) {
+    case WM_PAINT:
+        paintsMain++;
+        FillWindow(pwnd, isaBackground);
+        TextOut(pwnd, 1, 0, "MAIN", -1, isaBackground);
+        return 0;
+    case WM_USER + 1:
+        userMsg = (int)wParam * 100 + (int)LOWORD(lParam);
+        return 0;
+    case WM_USER + 2:
+        return 1234;
+    case WM_CHAR:
+        lastChar = (int)wParam;
+        lastKk = HIWORD(lParam);
+        return 0;
+    case WM_SETFOCUS:
+        setFocus++;
+        return 0;
+    case WM_KILLFOCUS:
+        killFocus++;
+        return 0;
+    case WM_COMMAND:
+        lastCmd = (int)wParam;
+        lastCmdHi = HIWORD(lParam);
+        return 0;
+    case WM_INITMENUPOPUP:
+        initPopup++;
+        return 0;
+    case WM_MENUSELECT:
+        menuSelect++;
+        return 0;
+    case WM_MENUINACTIVE:
+        menuInactive++;
+        return 0;
+    case WM_DISABLEDCOMMAND:
+        disabledCmd = (int)wParam;
+        return 0;
+    case WM_ALARM:
+        alarms++;
+        return 0;
+    case EN_CHANGE:
+        enChange = (int)wParam;
+        return 0;
+    case WM_LISTBOX_COMMAND:
+        lbCmd = (int)wParam;
+        lbLbn = HIWORD(lParam);
+        lbLbr = LOWORD(lParam) & lbrCause;
+        return 0;
+    }
+    return 0;
+}
+
+/* The window procedure of the bordered box window. */
+static LONG FAR PASCAL
+BoxProc(PWND pwnd, WORD message, WPARAM wParam, LPARAM lParam)
+{
+    switch (message) {
+    case WM_PAINT:
+        paintsBox++;
+        FillWindow(pwnd, isaUser);
+        DrawBorder(pwnd, &boxSingle, isaUser, "Box");
+        TextOut(pwnd, 0, 0, "hello", -1, isaUser);
+        return 0;
+    }
+    (void)wParam;
+    (void)lParam;
+    return 0;
+}
+
+static char rgchEdit[16] = "abc";
+
+extern WND wndMain, wndBox, wndEdit, wndList, wndSb;
+WND wndMain = wndGeneric(1, WS_TILED, TRUE, 0, 1, 80, 24, MainProc, NULL, NULL, NULL) { 0 } endWndGeneric;
+WND wndBox = wndGeneric(2, WS_CHILD | WS_BORDER, TRUE, 10, 3, 20, 6, BoxProc, NULL, NULL, NULL) { 7 } endWndGeneric;
+WND wndEdit = wndEdit(3, FALSE, TRUE, 40, 3, 10, 1, NULL, NULL, rgchEdit, sizeof rgchEdit, ' ', isaEdit,
+                      isaHilite);
+WND wndList = wndListBox(4, FALSE, FALSE, TRUE, 40, 5, 12, 4, ListBoxWndProc, NULL, NULL, NULL, isaListBox,
+                         isaHilite, 2);
+WND wndSb = wndScrollBar(5, TRUE, TRUE, 31, 3, 1, 6, NULL, NULL, 2);
+
+/* The menus. */
+#define midFile 100
+#define midOpen 101
+#define midSave 102
+#define midExit 103
+#define midEdit 200
+#define midCut  201
+#define midGone 202
+static MENUITEM rgmiFile[] = {
+    menuitem(midOpen, "Open...\tF5", 0),
+    menuitem(midSave, "Save", 0),
+    menuitemSep(),
+    menuitemX(midExit, "Exit", 1, 0),
+};
+static MENUITEM rgmiEdit[] = {
+    menuitemX(midCut, "Cut\tDel", 2, 0),
+    menuitemD(midGone, "Gone\tF6", 0),
+};
+static MENU rgmenu[] = {
+    menuStatic(midFile, 2, "File", rgmiFile, 0),
+    menuStatic(midEdit, 8, "Edit", rgmiEdit, 0),
+};
+static MPVKEYID rgkey[] = {
+    { VkeyOfVkKk(VK_F5, 0), midOpen },
+    { VkeyOfVkKk(VK_F6, 0), midGone },
+    { VkeyOfVkKk(VK_X, KK_CONTROL), midCut },
+    { 0, 0 },
+};
+static MENUBAR menubar = { 2, rgmenu, rgkey };
+
+/* Return a cell of the screen (character in the low byte). */
 static unsigned
 cell(int x, int y)
 {
@@ -66,7 +169,7 @@ cell(int x, int y)
 #else
     unsigned char mode = *(volatile unsigned char __far *)0x00400049L;
     unsigned long seg = mode == 7 ? 0xb000 : 0xb800;
-    return *(volatile unsigned __far *)((seg << 16) | (unsigned)((y * CwScreenCols() + x) * 2));
+    return *(volatile unsigned __far *)((seg << 16) | (unsigned)((y * axMac + x) * 2));
 #endif
 }
 
@@ -80,251 +183,435 @@ screenHas(int x, int y, const char *s)
     return 1;
 }
 
-enum { ID_NAME = 10, ID_CHECK, ID_R1, ID_R2, ID_LIST };
-static char gotName[32];
-static int gotCheck, gotRadio, gotList, initSeen;
+/* ---- A dialog. ---- */
 
-/* The dialog procedure of the test dialog: keep what the controls hold. */
-static BOOL
-dlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
+typedef struct {
+    CABH cabh;
+    char **hszName;
+    WORD fBackup;
+    WORD iFormat;
+    WORD iColor;
+    WORD wCount;
+} CABTEST;
+typedef CABTEST **HCABTEST;
+#define cabiCABTEST cabiOf(CABTEST, 1)
+
+#define tmcName   (tmcUserMin + 0)
+#define tmcBackup (tmcUserMin + 1)
+#define tmcFormat (tmcUserMin + 2)
+#define tmcColor  (tmcUserMin + 3)
+#define tmcCount  (tmcUserMin + 4)
+#define tmcTrack  (tmcUserMin + 5)
+
+static int dlmInits, dlmTerms, dlmClicks, dlmChanges;
+static const char *rgszColor[] = { "Red", "Green", "Blue", "White" };
+
+/* The fill procedure of the color list box. */
+static WORD FAR PASCAL
+ColorList(WORD tmm, char *sz, WORD isz, WORD tmc, WORD wParam, WPARAM bArg)
 {
-    switch (msg) {
-    case WM_INITDIALOG:
-        initSeen = (int)lp;
-        SetDlgItemText(d, ID_NAME, "abc");
-        CheckRadioButton(d, ID_R1, ID_R2, ID_R1);
-        SendDlgItemMessage(d, ID_LIST, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "pear");
-        SendDlgItemMessage(d, ID_LIST, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "apple");
-        SendDlgItemMessage(d, ID_LIST, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "fig");
-        return TRUE;
-    case WM_COMMAND:
-        if (wp == IDOK) {
-            GetDlgItemText(d, ID_NAME, gotName, sizeof gotName);
-            gotCheck = IsDlgButtonChecked(d, ID_CHECK);
-            gotRadio = IsDlgButtonChecked(d, ID_R2) ? 2 : IsDlgButtonChecked(d, ID_R1) ? 1 : 0;
-            gotList = (int)SendDlgItemMessage(d, ID_LIST, LB_GETCURSEL, 0, 0);
-            EndDialog(d, 42);
-        } else if (wp == IDCANCEL) {
-            EndDialog(d, IDCANCEL);
-        }
+    (void)tmc;
+    (void)wParam;
+    (void)bArg;
+    if (tmm == tmmCount)
+        return 4;
+    if (tmm == tmmText && isz < 4) {
+        strcpy(sz, rgszColor[isz]);
         return TRUE;
     }
     return FALSE;
 }
 
-static const CWDLGITEM items[] = {
-    { "STATIC", "&Name:", 0, 0, 1, 1, 6, 1 },
-    { "EDIT", "", ID_NAME, WS_BORDER | WS_TABSTOP, 8, 0, 20, 3 },
-    { "BUTTON", "&Check", ID_CHECK, BS_AUTOCHECKBOX | WS_TABSTOP, 1, 3, 12, 1 },
-    { "BUTTON", "One", ID_R1, BS_AUTORADIOBUTTON | WS_TABSTOP | WS_GROUP, 1, 4, 10, 1 },
-    { "BUTTON", "Two", ID_R2, BS_AUTORADIOBUTTON, 1, 5, 10, 1 },
-    { "LISTBOX", "", ID_LIST, WS_BORDER | WS_TABSTOP | LBS_SORT | WS_GROUP, 14, 3, 14, 5 },
-    { "BUTTON", "OK", IDOK, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 2, 8, 10, 1 },
-    { "BUTTON", "Cancel", IDCANCEL, WS_TABSTOP, 16, 8, 10, 1 },
-};
-static const CWDLGTEMPLATE dlg = { WS_POPUP | WS_CAPTION | DS_CENTER, 0, 0, 32, 12, "Test", 8, items };
-
-/* Keys typed by a timer, one each tick, to whatever has the focus then. */
-struct key {
-    UINT msg;
-    int v;
-};
-static const struct key *script;
-static int scriptLen, scriptPos;
-static UINT scriptTimer;
-
-/* The timer procedure that sends the next key of the script. */
-static void
-typist(HWND h, UINT msg, UINT id, DWORD time)
+/* The parse and format procedure of the count: a number from 0 to 99. */
+static WORD FAR PASCAL
+ParseCount(TMM tmm, char *sz, void **hobj, TMC tmc, WORD wParam, WPARAM bArg)
 {
-    (void)h;
-    (void)msg;
-    (void)time;
-    if (scriptPos >= scriptLen) {
-        KillTimer(0, id);
-        scriptTimer = 0;
-        return;
+    WORD *pw = (WORD *)((char *)*hobj + bArg);
+    (void)tmc;
+    (void)wParam;
+    if (tmm == tmmFormat) {
+        sprintf(sz, "%u", *pw);
+        return TRUE;
     }
-    const struct key *k = &script[scriptPos++];
-    PostMessage(GetFocus(), k->msg, k->v, 0);
+    if (tmm == tmmParse) {
+        if (!*sz || sz[0] < '0' || sz[0] > '9')
+            return FALSE;
+        int n = atoi(sz);
+        if (n > 99)
+            return FALSE;
+        *pw = (WORD)n;
+        return TRUE;
+    }
+    return 0;
 }
 
-/* Start to send the n keys of k, one for each timer event. */
-static void
-type(const struct key *k, int n)
+/* The dialog procedure: count the messages. */
+static BOOL FAR PASCAL
+TestDlgProc(DLM dlm, TMC tmc, WORD wNew, WORD wOld, WORD wParam)
 {
-    script = k;
-    scriptLen = n;
-    scriptPos = 0;
-    if (scriptTimer)
-        KillTimer(0, scriptTimer);
-    scriptTimer = SetTimer(0, 0, 55, typist);
+    (void)tmc;
+    (void)wNew;
+    (void)wOld;
+    (void)wParam;
+    switch (dlm) {
+    case dlmInit: dlmInits++; break;
+    case dlmTerm: dlmTerms++; break;
+    case dlmClick: dlmClicks++; break;
+    case dlmChange: dlmChanges++; break;
+    }
+    return TRUE;
 }
 
-/* Run the checks and print the result. */
+static TM rgtmTest[] = {
+    tmStaticText(tmcNull, 1, 0, 6, "&Name:"),
+    tmEdit(tmcName, 8, 0, 20, Iag(HCABTEST, hszName)),
+    tmCheckBox(tmcBackup, 1, 2, 20, "Make &backup", Iag(HCABTEST, fBackup)),
+    tmRadioGroup(tmcFormat, Iag(HCABTEST, iFormat)),
+    tmRadioButton(1, 4, 12, "&Text"),
+    tmRadioButton(1, 5, 12, "B&inary"),
+    tmRadioButton(1, 6, 12, "&Raw"),
+    tmListBox(tmcColor, 16, 3, 12, 6, Iag(HCABTEST, iColor), ColorList, 0),
+    tmParsedEdit(tmcCount, 30, 3, 4, Iag(HCABTEST, wCount), ParseCount, 0),
+    tmTrackingText(tmcTrack, 30, 5, 8, tmcColor),
+    tmOkButton(4, 9),
+    tmCancelButton(20, 9),
+    tmEnd,
+};
+static DLG dlgTest = dlgMake(44, 12, "Test", 0, TestDlgProc, rgtmTest);
+
+/* ---- Overlapping windows. ---- */
+
+static int paintsA, paintsB;
+
+/* The window procedure of the overlapping windows: fill with a letter. */
+static LONG FAR PASCAL
+OverProc(PWND pwnd, WORD message, WPARAM wParam, LPARAM lParam)
+{
+    (void)wParam;
+    (void)lParam;
+    if (message == WM_PAINT) {
+        char ch = (char)GetWindowWord(pwnd, 0);
+        RRC rrc;
+        GetClientRrc(pwnd, &rrc);
+        FillRrc(pwnd, &rrc, (BYTE)ch, isaUser + 1);
+        DrawBorder(pwnd, &boxDouble, isaUser + 1, NULL);
+        if (ch == 'A')
+            paintsA++;
+        else
+            paintsB++;
+    }
+    return message == WM_ACTIVATE ? TRUE : 0;
+}
+
+extern WND wndA, wndB;
+WND wndA = wndGeneric(10, WS_CHILD | WS_BORDER | WS_OVERLAP | WS_CLIPOUT, TRUE, 50, 10, 16, 6, OverProc, NULL,
+                      NULL, NULL) { 'A' } endWndGeneric;
+WND wndB = wndGeneric(11, WS_CHILD | WS_BORDER | WS_OVERLAP | WS_CLIPOUT, TRUE, 56, 13, 16, 6, OverProc, NULL,
+                      NULL, NULL) { 'B' } endWndGeneric;
+
 int
 main(void)
 {
-    WNDCLASS wc;
-    memset(&wc, 0, sizeof wc);
-    wc.lpfnWndProc = testProc;
-    wc.hbrBackground = CW_BRUSH(0x17);
-    wc.cbWndExtra = 4;
-    wc.lpszClassName = "Test";
-    CHECK(RegisterClass(&wc));
-    CHECK(!RegisterClass(&wc));
+    INST inst;
+    CHECK(FInitCow());
+    CHECK(FQueryInst(&inst, 0));
+    CHECK(!FQueryInst(&inst, 99));
+    CHECK(FInitScreen(&inst));
+    CHECK(axMac >= 80 && ayMac >= 25);
+    CHECK(RerrLoadCwDrv("CW.DRV") == rerrBadFile);
 
-    HMENU bar = CreateMenu(), pop = CreatePopupMenu();
-    CHECK(AppendMenu(pop, MF_STRING, 300, "&Open"));
-    CHECK(AppendMenu(pop, MF_SEPARATOR, 0, 0));
-    CHECK(AppendMenu(pop, MF_STRING | MF_GRAYED, 301, "&Close"));
-    CHECK(AppendMenu(bar, MF_POPUP, pop, "&File"));
-    CHECK(AppendMenu(bar, MF_STRING, 302, "&Run"));
-    CHECK(GetMenuItemCount(bar) == 2 && GetSubMenu(bar, 0) == pop);
-    CHECK(GetMenuItemID(pop, 0) == 300 && GetMenuItemID(bar, 0) == (UINT)-1);
-    CHECK(CheckMenuItem(bar, 300, MF_CHECKED) == MF_UNCHECKED);
-    CHECK(GetMenuState(bar, 300, MF_BYCOMMAND) & MF_CHECKED);
-    CHECK(EnableMenuItem(bar, 301, MF_ENABLED) == MF_GRAYED);
-    char ms[16];
-    CHECK(GetMenuString(bar, 1, ms, sizeof ms, MF_BYPOSITION) == 4 && !strcmp(ms, "&Run"));
+    /* Rectangles. */
+    RRC r1, r2, r3;
+    SetRect(&r1, 0, 0, 10, 5);
+    SetRect(&r2, 5, 2, 20, 8);
+    CHECK(IntersectRect(&r3, &r1, &r2) && r3.rxLeft == 5 && r3.ryTop == 2 && r3.rxRight == 10 &&
+          r3.ryBottom == 5);
+    UnionRect(&r3, &r1, &r2);
+    CHECK(r3.rxLeft == 0 && r3.ryBottom == 8);
+    CHECK(PtInRect(&r1, 9, 4) && !PtInRect(&r1, 10, 4));
+    SetRect(&r2, 20, 20, 30, 30);
+    CHECK(!IntersectRect(&r3, &r1, &r2) && IsRectEmpty(&r3));
+    CHECK(CbSizeRrc(&r1) == 100 && CwSizeRrc(&r1) == 50);
 
-    HWND w = CreateWindow("Test", "Main", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 2, 1, 40, 12, 0, bar, 0, &created);
-    CHECK(w && created == 1 && sized >= 1);
-    CHECK(GetActiveWindow() == w && GetMenu(w) == bar);
-    RECT r;
-    GetClientRect(w, &r);
-    CHECK(r.left == 0 && r.right == 38 && r.bottom == 9); /* frame and menu bar */
-    GetWindowRect(w, &r);
-    CHECK(r.left == 2 && r.top == 1 && r.right == 42 && r.bottom == 13);
-    POINT pt = { 0, 0 };
-    ClientToScreen(w, &pt);
-    CHECK(pt.x == 3 && pt.y == 3);
-    CHECK(WindowFromPoint(pt) == w);
-    CHECK(GetWindowTextLength(w) == 4);
-    SetWindowText(w, "Changed");
-    char t[16];
-    CHECK(GetWindowText(w, t, sizeof t) == 7 && !strcmp(t, "Changed"));
-    SetWindowLong(w, 0, 0x12345678L);
-    CHECK(GetWindowLong(w, 0) == 0x12345678L);
-    CHECK(GetWindowLong(w, GWL_WNDPROC) == (LONG)testProc);
-    SetWindowLong(w, GWL_USERDATA, 99);
-    CHECK(GetWindowLong(w, GWL_USERDATA) == 99);
+    /* The window tree. */
+    SetIsaColor(isaUser, 14, 1);
+    SetIsaColor(isaUser + 1, 15, 4);
+    WORD coF, coB;
+    GetIsaColor(isaUser, &coF, &coB);
+    CHECK(coF == 14 && coB == 1);
+    AddChild(NULL, &wndMain);
+    AddChild(&wndMain, &wndBox);
+    AddChild(&wndBox, &wndSb);
+    AddChild(&wndMain, &wndEdit);
+    AddChild(&wndMain, &wndList);
+    CHECK(PwndParent(&wndBox) == &wndMain && PwndChild(&wndMain) == &wndBox);
+    CHECK(PwndSibling(&wndBox) == &wndEdit && PwndSibling(&wndList) == NULL);
+    CHECK(GetWindowWord(&wndBox, 0) == 7);
+    SetWindowWord(&wndBox, 0, 9);
+    CHECK(GetWindowWord(&wndBox, 0) == 9);
+    RRC rrc;
+    GetClientRrc(&wndBox, &rrc);
+    CHECK(rrc.rxRight == 18 && rrc.ryBottom == 4);
+    CHECK(AxOfRx(&wndBox, 0) == 11 && AyOfRy(&wndBox, 0) == 4);
+    InitMenu(&wndMain, &menubar);
+    SetMenuKeys(VK_MENU, VK_F10);
+    DrawWindow(NULL);
+    pump();
+    CHECK(paintsMain == 1 && paintsBox == 1);
+    CHECK(screenHas(1, 1, "MAIN"));
+    CHECK(screenHas(11, 4, "hello"));
+    CHECK((cell(11, 4) >> 8) == 0x1e);
+    CHECK((cell(10, 3) & 0xff) == 0xda && screenHas(12, 3, "Box"));
+    CHECK(screenHas(2, 0, "File") && screenHas(8, 0, "Edit"));
+    CHECK(screenHas(40, 3, "abc"));
 
-    /* Controls on the window. */
-    HWND btn = CreateWindow("BUTTON", "&Go", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 1, 7, 8, 1, w, (HMENU)50, 0, 0);
-    HWND chk = CreateWindow("BUTTON", "Opt", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 12, 7, 8, 1, w, (HMENU)51, 0, 0);
-    HWND ed = CreateWindow("EDIT", "one", WS_CHILD | WS_VISIBLE | ES_MULTILINE, 1, 3, 30, 3, w, (HMENU)52, 0, 0);
-    HWND lb = CreateWindow("LISTBOX", "", WS_CHILD | WS_VISIBLE | LBS_NOTIFY, 32, 1, 6, 4, w, (HMENU)53, 0, 0);
-    CHECK(btn && chk && ed && lb);
-    CHECK(GetParent(btn) == w && GetDlgCtrlID(chk) == 51 && GetDlgItem(w, 52) == ed);
-    SendMessage(chk, WM_CHAR, ' ', 0);
-    CHECK(SendMessage(chk, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    CHECK(lastCmd == 51 && lastNotify == BN_CLICKED);
+    /* Draw modes. */
+    TextOut(NULL, 60, 20, "xy", -1, isaUser);
+    TextOut(NULL, 60, 20, "Q", 1, DiMake(dmText, isaBackground));
+    TextOut(NULL, 61, 20, "R", 1, DiMake(dmAttrOnly, isaUser + 1));
+    pump();
+    CHECK(cell(60, 20) == 0x1e51 && cell(61, 20) == 0x4f79);
+    CharOut(&wndBox, 100, 0, 'Z', isaUser); /* clipped */
+    BYTE save[8];
+    SetRect(&r1, 0, 0, 2, 2);
+    SaveRrc(&wndBox, &r1, save);
+    FillRrc(&wndBox, &r1, '#', isaUser);
+    pump();
+    CHECK((cell(11, 4) & 0xff) == '#');
+    RestoreRrc(&wndBox, &r1, save);
+    pump();
+    CHECK(screenHas(11, 4, "he"));
 
-    /* The edit control. */
-    SendMessage(ed, EM_SETSEL, 0, MAKELONG(3, 3));
-    SendMessage(ed, EM_REPLACESEL, 0, (LPARAM)(LPSTR) "\r\ntwo\nthree");
-    CHECK(GetWindowTextLength(ed) == 13);
-    CHECK(SendMessage(ed, EM_GETLINECOUNT, 0, 0) == 3);
-    CHECK(SendMessage(ed, EM_LINEINDEX, 2, 0) == 8);
-    CHECK(SendMessage(ed, EM_LINELENGTH, 8, 0) == 5);
-    CHECK(SendMessage(ed, EM_LINEFROMCHAR, 5, 0) == 1);
-    CHECK(lastCmd == 52 && lastNotify == EN_CHANGE);
-    CHECK(SendMessage(ed, EM_GETMODIFY, 0, 0));
-    char lb2[8];
-    *(WORD *)lb2 = 7;
-    CHECK(SendMessage(ed, EM_GETLINE, 1, (LPARAM)(LPSTR)lb2) == 3 && !memcmp(lb2, "two", 3));
-    SetFocus(ed);
-    CHECK(GetFocus() == ed);
-    SendMessage(ed, EM_SETSEL, 0, MAKELONG(0, 0));
-    SendMessage(ed, WM_KEYDOWN, VK_DELETE, 0);
-    SendMessage(ed, WM_CHAR, 'O', 0);
-    SendMessage(ed, WM_KEYDOWN, VK_DOWN, 0);
-    SendMessage(ed, WM_CHAR, 8, 0); /* the caret was after the t */
-    GetWindowText(ed, t, sizeof t);
-    CHECK(!strcmp(t, "One\nwo\nthree"));
-    SendMessage(ed, EM_LIMITTEXT, 13, 0);
-    SendMessage(ed, WM_CHAR, 'x', 0);
-    SendMessage(ed, WM_CHAR, 'y', 0);
-    GetWindowText(ed, t, sizeof t);
-    CHECK(!strcmp(t, "One\nxwo\nthree"));
-    CHECK(lastNotify == EN_MAXTEXT);
+    /* Messages. */
+    CHECK(PostMessage(&wndMain, WM_USER + 1, 5, 7));
+    CHECK(fMessage);
+    pump();
+    CHECK(userMsg == 507);
+    CHECK(SendMessage(&wndMain, WM_USER + 2, 0, 0) == 1234);
+    MSG msg = { &wndMain, WM_USER + 1, 3, 4, 0 };
+    UngetMessage(&msg);
+    pump();
+    CHECK(userMsg == 304);
 
-    /* The list box. */
-    CHECK(SendMessage(lb, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "b") == 0);
-    CHECK(SendMessage(lb, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "a") == 1);
-    CHECK(SendMessage(lb, LB_INSERTSTRING, 0, (LPARAM)(LPSTR) "c") == 0);
-    CHECK(SendMessage(lb, LB_GETCOUNT, 0, 0) == 3);
-    CHECK(SendMessage(lb, LB_FINDSTRING, (WPARAM)-1, (LPARAM)(LPSTR) "A") == 2);
-    CHECK(SendMessage(lb, LB_SETCURSEL, 1, 0) == 1);
-    SetFocus(lb);
-    SendMessage(lb, WM_KEYDOWN, VK_DOWN, 0);
-    CHECK(SendMessage(lb, LB_GETCURSEL, 0, 0) == 2);
-    CHECK(lastCmd == 53 && lastNotify == LBN_SELCHANGE);
-    CHECK(SendMessage(lb, LB_GETTEXT, 2, (LPARAM)(LPSTR)t) == 1 && t[0] == 'a');
-    CHECK(SendMessage(lb, LB_DELETESTRING, 0, 0) == 2);
-    CHECK(SendMessage(lb, LB_GETCURSEL, 0, 0) == 1);
+    /* Keys go to the focus window. */
+    SetFocus(&wndMain);
+    pump();
+    CHECK(setFocus == 1 && GetFocus() == &wndMain);
+    typeText("x");
+    pump();
+    CHECK(lastChar == 'x' && (lastKk & KK_VK) == (VK_X & KK_VK));
+    key(VK_HOME, KK_SHIFT);
+    pump();
+    CHECK(lastChar == VK_HOME && (lastKk & KK_SHIFT));
+    key(VK_ESCAPE, 0);
+    FlushAbort();
+    pump();
+    CHECK(lastChar == VK_HOME && abAbort == abAbortNone);
 
-    /* Painting reaches video memory. */
-    UpdateWindow(w);
-    CHECK(painted >= 1);
-    CHECK(screenHas(3, 3, "PAINT"));
-    CHECK((cell(3, 3) >> 8) == 0x1e);
-    CHECK(screenHas(6, 4, "Hot") && (cell(6, 4) >> 8) == 0x1f);
-    CHECK(screenHas(5, 2, "File") && screenHas(11, 2, "Run"));   /* the menu bar */
-    CHECK(screenHas(17, 1, " Changed "));                         /* the title */
-    CHECK(screenHas(4, 10, "<  Go  >") && screenHas(15, 10, "[X] Opt"));
-    CHECK(screenHas(4, 6, "One") && screenHas(4, 7, "xwo") && screenHas(4, 8, "three"));
-    CHECK(screenHas(36, 4, "b") && screenHas(36, 5, "a"));
+    /* An edit window. */
+    SetFocus(&wndEdit);
+    pump();
+    CHECK(killFocus == 1);
+    key(VK_END, 0);
+    typeText("de");
+    key(VK_LEFT, 0);
+    typeText("Z");
+    key(VK_BACK, 0);
+    key(VK_HOME, 0);
+    key(VK_DELETE, 0);
+    pump();
+    char sz[40];
+    CHECK(GetEditText(&wndEdit, sz, sizeof sz) == 4 && !strcmp(sz, "bcde"));
+    CHECK(screenHas(40, 3, "bcde "));
+    key(VK_F2, 0); /* not used by the edit window: goes to the parent */
+    pump();
+    CHECK(lastChar == VK_F2);
+    SendMessage(&wndEdit, EM_SETSEL, 0, (LPARAM)MAKELONG(1, 3));
+    SendMessage(&wndEdit, WM_CUT, 0, LParamOfPvW(sz, 0));
+    CHECK(!strcmp(sz, "cd") && !strcmp(rgchEdit, "be"));
+    SendMessage(&wndEdit, WM_PASTE, 0, LParamOfPvW("XY", 0));
+    CHECK(!strcmp(rgchEdit, "bXYe"));
+    SetEditText(&wndEdit, "a very long text here", TRUE);
+    CHECK(strlen(rgchEdit) == sizeof rgchEdit - 1);
+    key(VK_BACK, 0);
+    SetFocus(&wndMain);
+    pump();
+    CHECK(enChange == 0); /* the key came after the focus moved */
+    SetFocus(&wndEdit);
+    pump();
+    key(VK_BACK, 0);
+    pump();
+    SetFocus(&wndMain);
+    pump();
+    CHECK(enChange == 3);
 
-    /* A menu command by accelerator. */
-    ACCEL acc[] = { { FVIRTKEY, VK_F5, 777 } };
-    HACCEL ha = CwCreateAcceleratorTable(acc, 1);
-    MSG m = { w, WM_KEYDOWN, VK_F5, 0, 0, { 0, 0 } };
-    CHECK(TranslateAccelerator(w, ha, &m) && lastCmd == 777);
-    m.wParam = VK_F6;
-    CHECK(!TranslateAccelerator(w, ha, &m));
+    /* A list box. */
+    static char *rgsz[] = { "one", "two", "three", "four", "five", "six" };
+    for (int i = 0; i < 6; i++)
+        SendMessage(&wndList, LB_ADDSTRING, WParamOfPv(rgsz[i]), (LPARAM)MAKELONG(FALSE, isaNil));
+    DrawWindow(&wndList);
+    CHECK(SendMessage(&wndList, LB_GETCOUNT, 0, 0) == 6);
+    CHECK(SendMessage(&wndList, LB_GETCURSEL, 0, 0) == iszNil);
+    SendMessage(&wndList, LB_SETCURSEL, 1, 0);
+    SetFocus(&wndList);
+    key(VK_DOWN, 0);
+    key(VK_DOWN, 0);
+    key(VK_DOWN, 0);
+    pump();
+    CHECK(SendMessage(&wndList, LB_GETCURSEL, 0, 0) == 4);
+    CHECK(lbCmd == 4 && lbLbn == LBN_SELCHANGE && lbLbr == lbrKeys);
+    SendMessage(&wndList, LB_GETTEXT, WParamOfPv(sz), (LPARAM)MAKELONG(0, sizeof sz));
+    CHECK(!strcmp(sz, "five"));
+    pump();
+    CHECK(screenHas(41, 8, "five"));
+    typeText("t");
+    pump();
+    CHECK(SendMessage(&wndList, LB_GETCURSEL, 0, 0) == 1); /* "two", after "five" */
+    SZI szi = { "zero", isaNil };
+    SendMessage(&wndList, LB_INSERTSTRING, WParamOfPv(&szi), (LPARAM)MAKELONG(TRUE, 0));
+    CHECK(SendMessage(&wndList, LB_GETCURSEL, 0, 0) == 2);
+    SendMessage(&wndList, LB_DELETESTRING, 0, (LPARAM)MAKELONG(TRUE, 0));
+    CHECK(SendMessage(&wndList, LB_GETCOUNT, 0, 0) == 6);
+    WORD isz, disz;
+    GetListBoxOrientation(&wndList, &isz, &disz);
+    CHECK(isz == 1);
+    SetFocus(&wndMain);
 
-    /* A modal dialog driven by keys: type in the edit field, Tab to the
-     * check box and check it, Tab to the radio group and go down, Tab to
-     * the list and go down, then Enter for the default button. */
-    static const struct key dkeys[] = {
-        { WM_KEYDOWN, VK_END }, { WM_CHAR, 'd' }, { WM_KEYDOWN, VK_TAB }, { WM_CHAR, ' ' },
-        { WM_KEYDOWN, VK_TAB }, { WM_KEYDOWN, VK_DOWN }, { WM_KEYDOWN, VK_TAB },
-        { WM_KEYDOWN, VK_DOWN }, { WM_KEYDOWN, VK_RETURN },
-    };
-    type(dkeys, sizeof dkeys / sizeof dkeys[0]);
-    int res = CwDialogBox(w, &dlg, dlgProc, 5);
-    CHECK(res == 42);
-    CHECK(initSeen == 5);
-    CHECK(!strcmp(gotName, "abcd"));
-    CHECK(gotCheck == 1);
-    CHECK(gotRadio == 2);
-    CHECK(gotList == 1);
-    CHECK(GetActiveWindow() == w);
+    /* A scroll bar. */
+    SetScrollRange(&wndSb, 0, 10, FALSE);
+    CHECK(SetScrollPos(&wndSb, 4, TRUE) == 0 && GetScrollPos(&wndSb) == 4);
+    SetScrollPos(&wndSb, 50, FALSE);
+    CHECK(GetScrollPos(&wndSb) == 10);
+    pump();
+    CHECK((cell(31, 3) & 0xff) == (BYTE)inch.chUpArrow && (cell(31, 8) & 0xff) == (BYTE)inch.chDownArrow);
+
+    /* Accelerators. */
+    key(VK_F5, 0);
+    pump();
+    CHECK(lastCmd == midOpen && lastCmdHi == 1 && initPopup == 1);
+    key(VK_X, KK_CONTROL);
+    pump();
+    CHECK(lastCmd == midCut && lastCmdHi == 1);
+    key(VK_F6, 0);
+    pump();
+    CHECK(disabledCmd == midGone);
+
+    /* The menu with keys: the menu key, Down to open, Down, Enter. */
+    lastCmd = 0;
+    key(VK_F10, 0);
+    key(VK_DOWN, 0);
+    key(VK_DOWN, 0);
+    key(VK_RETURN, 0);
+    pump();
+    CHECK(lastCmd == midSave && lastCmdHi == 0);
+    CHECK(menuSelect >= 3 && menuInactive == 1);
+    CHECK(screenHas(2, 0, "File") && screenHas(1, 1, "MAIN"));
+    /* Alt+E opens Edit; Right goes to File; X chooses Exit. */
+    key('e', KK_ALT);
+    key(VK_RIGHT, 0);
+    typeText("x");
+    pump();
+    CHECK(lastCmd == midExit && menuInactive == 2);
+    /* Open a menu and close it with Esc: WM_COMMAND with HIWORD 2. */
+    key(VK_ESCAPE, 0);
+    OpenMenu(midEdit);
+    pump();
+    CHECK(lastCmd == midEdit && lastCmdHi == 2);
+    CHECK(screenHas(1, 1, "MAIN"));
+    EnableMenuItem(midSave, FALSE);
+    CheckMenuItem(midOpen, TRUE);
+    CHECK(FMenuItemChecked(midOpen) && !FindMenuItem(midSave)->fEnabled && FindMenuItem(999) == NULL);
+    abAbort = abAbortNone;
+
+    /* The alarm. */
+    SetAlarm(&wndMain, 2);
+    DWORD t0 = ClockTicks();
+    while (!alarms && ClockTicks() - t0 < 40)
+        pump();
+    CHECK(alarms == 1);
+
+    /* A dialog: type in the edit item, check the box, change the radio
+     * group and the list box, type a count, then Enter. */
+    HCABTEST hcab = (HCABTEST)HcabAlloc(cabiCABTEST);
+    CHECK(hcab != NULL && ((*hcab)->cabh.cagHandle & ~fCabSab) == 1);
+    SzToCab((HCAB)hcab, "abc", Iag(HCABTEST, hszName));
+    (*hcab)->iFormat = 1;
+    (*hcab)->wCount = 7;
+    key(VK_END, 0);
+    typeText("d");
+    key(VK_TAB, 0);
+    typeText(" ");
+    key(VK_TAB, 0);
+    key(VK_DOWN, 0);
+    key(VK_TAB, 0);
+    key(VK_DOWN, 0);
+    key(VK_TAB, 0);
+    typeText("42");
+    key(VK_RETURN, 0);
+    TMC tmc = TmcDoDlg(&dlgTest, (HCAB)hcab);
+    CHECK(tmc == tmcOK);
+    CHECK(dlmInits == 1 && dlmTerms == 1 && dlmClicks >= 2 && dlmChanges >= 2);
+    CHECK(!strcmp(SzFromCab((HCAB)hcab, sz, sizeof sz, Iag(HCABTEST, hszName)), "abcd"));
+    CHECK((*hcab)->fBackup == 1 && (*hcab)->iFormat == 2 && (*hcab)->iColor == 1);
+    CHECK((*hcab)->wCount == 42);
+    pump();
+    CHECK(screenHas(1, 1, "MAIN")); /* the cells under the dialog are back */
+
+    /* Mnemonics and Esc: nothing goes into the CAB. */
+    key('b', KK_ALT);
+    key(VK_ESCAPE, 0);
+    CHECK(TmcDoDlg(&dlgTest, (HCAB)hcab) == tmcCancel);
+    CHECK((*hcab)->fBackup == 1);
+    /* A bad count keeps the dialog open; Esc ends it. */
+    for (int i = 0; i < 4; i++)
+        key(VK_TAB, 0);
+    typeText("x");
+    key(VK_RETURN, 0);
+    key(VK_ESCAPE, 0);
+    CHECK(TmcDoDlg(&dlgTest, (HCAB)hcab) == tmcCancel && (*hcab)->wCount == 42);
+    FreeCab((HCAB)hcab);
 
     /* A message box: Tab to No and press Space. */
-    static const struct key mkeys[] = { { WM_KEYDOWN, VK_TAB }, { WM_CHAR, ' ' } };
-    type(mkeys, 2);
-    int mb = MessageBox(w, "Proceed?", "Ask", MB_YESNO);
-    CHECK(mb == IDNO);
+    key(VK_TAB, 0);
+    typeText(" ");
+    CHECK(MessageBox("Proceed?", NULL, NULL, MB_YESNO) == IDNO);
+    key(VK_RETURN, 0);
+    CHECK(MessageBox("Title", "Line one", "Line two", MB_OKCANCEL | MB_CAPTION) == IDOK);
+    key(VK_ESCAPE, 0);
+    CHECK(MessageBox("Stop?", NULL, NULL, MB_OK) == IDOK);
+    pump();
+    CHECK(GetFocus() == &wndMain);
 
-    /* Timers and the end of the message loop. */
-    CHECK(SetTimer(w, 9, 60, 0) == 9);
-    MSG q;
-    int got = 0;
-    while (GetMessage(&q, 0, 0, 0)) {
-        TranslateMessage(&q);
-        DispatchMessage(&q);
-        if (++got > 2000)
-            break;
-    }
-    CHECK(q.message == WM_QUIT && q.wParam == 7 && timers == 1);
+    /* Overlapping windows: B is over A, so A cannot draw where B is. */
+    AddChild(&wndMain, &wndA);
+    AddChild(&wndMain, &wndB);
+    DrawWindow(&wndA);
+    DrawWindow(&wndB);
+    DrawWindow(&wndA);
+    pump();
+    CHECK((cell(52, 11) & 0xff) == 'A' && (cell(60, 14) & 0xff) == 'B');
+    CHECK(paintsA == 2 && paintsB == 1);
+    CHECK(FIsTopWindow(&wndB) && PwndGetTopWindow(&wndA) == &wndB);
+    WindowToTop(&wndA);
+    RedrawDamagedRegions();
+    pump();
+    CHECK((cell(60, 14) & 0xff) == 'A' && FIsTopWindow(&wndA));
+    CHECK(screenHas(51, 10, "[") && (cell(52, 10) & 0xff) == (BYTE)inch.chClose);
+    MoveWindowOverlap(&wndB, 20, 15);
+    RedrawDamagedRegions();
+    pump();
+    CHECK((cell(22, 16) & 0xff) == 'B' && (cell(60, 12) & 0xff) == 'A');
+    CloseWindowOverlap(&wndB);
+    RedrawDamagedRegions();
+    pump();
+    CHECK((cell(22, 16) & 0xff) != 'B');
 
-    DestroyWindow(w);
-    CHECK(destroyed == 1 && !IsWindow(w) && !IsWindow(btn));
-    CHECK(!DestroyMenu(bar)); /* destroyed with its window */
-    CwShutdown();
+    /* Files. */
+    FDE fde;
+    CHECK(FFindFirst(&fde, "*.*", 0x10));
+    FindClose();
+
+    EndCow(TRUE);
     for (int i = 0; i < nfail; i++)
         printf("FAIL cwin.c:%d\n", line[i]);
     printf(fails ? "%d FAILED\n" : "ALL PASSED\n", fails);

@@ -55,12 +55,13 @@ clang --target=i8086-pc-msdos --sysroot=$SYSROOT -mcmodel=large -Os \
     curses/demos/testcurs.c -lcurses -o out/testcurs.exe
 ```
 
-`cwdemo` is a small text editor in 80x25 text mode on any adapter (it
-takes a file name). Alt or F10 opens the menu bar, Alt and a letter a
-menu; in dialogs Tab and Shift+Tab move between the controls, the arrows
-within a group of option buttons, Enter presses the default button and
-Esc cancels. Shift with the arrows selects text; Shift+Del, Ctrl+Ins and
-Shift+Ins cut, copy and paste, F3 finds again and Alt+X quits.
+`cwdemo` is a file viewer in Character Windows. It takes a file name.
+Alt or F10 opens the menu bar, and Alt and a letter open a menu. F3 opens
+the Open dialog. In a dialog, Tab and Shift+Tab move between the items,
+the arrows move in a group of radio buttons, Enter pushes the default
+button and Esc cancels. The Window menu shows two overlapping windows.
+Drag the title of a window to move it, and drag its bottom right corner
+to change its size. Alt+F4 stops the program.
 
 `cxl.c` tests the CXL compatible library (`-lcxl`): strings, overlapping
 windows, menus, a form, pick lists and the TCXL names. It types its own
