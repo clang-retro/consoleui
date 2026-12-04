@@ -1,10 +1,10 @@
 #!/bin/sh
 # Build the DOS graphics library (graphics.h, graph.h, libgraph.a), PDCurses
-# (curses.h, panel.h, libcurses.a), the character window system (cwin.h,
-# libcwin.a), the text window toolkit (tui.h, libtui.a) and the CXL/TCXL
+# (curses.h, panel.h, libcurses.a), Character Windows (cwin.h, cwindows.h,
+# cwdrv.h, csdm.h, libcwin.a), the text window toolkit (tui.h, libtui.a) and the CXL/TCXL
 # compatible text library (cxl*.h, tcxl*.h, libcxl.a) for each memory model:
-#   $SYSROOT/include/graphics.h, curses.h, panel.h, cwin.h, tui.h, cxl*.h,
-#   tcxl*.h
+#   $SYSROOT/include/graphics.h, curses.h, panel.h, cwin.h, cwindows.h,
+#   cwdrv.h, csdm.h, tui.h, cxl*.h, tcxl*.h
 #   $SYSROOT/lib/<model>/libgraph.a, libcurses.a, libpanel.a, libcwin.a,
 #   libtui.a, libcxl.a
 # libpanel.a is empty: the panel functions are in libcurses.a, as in
@@ -29,7 +29,8 @@ model_flags() {
   esac
 }
 mkdir -p "$SYSROOT/include"
-cp "$root/graphics/graphics.h" "$root/graphics/graph.h" "$root/graphics/fastgraf.h" "$root/cwin/cwin.h" "$SYSROOT/include/"
+cp "$root/graphics/graphics.h" "$root/graphics/graph.h" "$root/graphics/fastgraf.h" "$SYSROOT/include/"
+cp "$root/cwin/cwin.h" "$root/cwin/cwindows.h" "$root/cwin/cwdrv.h" "$root/cwin/csdm.h" "$SYSROOT/include/"
 cp "$root/curses/curses.h" "$root/curses/panel.h" "$SYSROOT/include/"
 cp "$root"/cxl/include/*.h "$SYSROOT/include/"
 [ -n "$NO_CXX" ] || cp "$root/tui/tui.h" "$SYSROOT/include/"
@@ -53,7 +54,7 @@ for m in ${MODELS:-tiny small medium compact large huge huge16}; do
   rm -f "$SYSROOT/lib/$m/libcurses.a" "$SYSROOT/lib/$m/libpanel.a"
   "$BIN/llvm-ar" rcs "$SYSROOT/lib/$m/libcurses.a" "$out"/curses/*.o
   "$BIN/llvm-ar" rcs "$SYSROOT/lib/$m/libpanel.a"
-  # -Oz: the window system is about 40K of code, and this keeps it (with
+  # -Oz: Character Windows is about 40K of code, and this keeps it (with
   # a program) inside the 64K code segment of the small model.
   for f in "$root"/cwin/*.c; do
     o=$out/cwin/$(basename "$f" .c).o

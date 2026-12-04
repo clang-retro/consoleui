@@ -5,8 +5,9 @@
 
 consoleui has the full-screen libraries for 16-bit DOS programs made with
 the [clang-retro toolchain](https://github.com/clang-retro/llvm):
-BGI, Microsoft C and Fastgraph graphics, PDCurses, a text-mode Windows API
-(`cwin`), a C++ window toolkit (`tui`), CXL and TCXL, and Turbo Vision.
+BGI, Microsoft C and Fastgraph graphics, PDCurses, Character Windows
+(`cwin`, the CW or COW interface), a C++ window toolkit (`tui`), CXL and
+TCXL, and Turbo Vision.
 They work in all memory models that have space for them. The toolchain
 package has them in its DOS sysroot.
 
@@ -23,6 +24,7 @@ clang --config=dos.cfg -mcmodel=small -Os menu.c -lcurses -o menu.exe
 ## Documentation
 
 - [The libraries](docs/libraries.md)
+- [Character Windows](docs/cwin.md)
 - [Building and testing](docs/building.md)
 - [Linux and macOS terminals](docs/terminals.md)
 - [Documentation site](https://clang-retro.github.io/consoleui/)

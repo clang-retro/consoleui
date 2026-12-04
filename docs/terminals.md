@@ -6,7 +6,7 @@ them to run a DOS program on Linux or macOS with no change to its source.
 | Library | Header | Library file |
 | --- | --- | --- |
 | PDCurses | `curses.h`, `panel.h` | `libcurses.a` |
-| Text-mode Windows API | `cwin.h` | `libcwin.a` |
+| Character Windows (CW) | `cwin.h` | `libcwin.a` |
 | C++ window toolkit | `tui.h` | `libtui.a` |
 | CXL and TCXL | `cxl*.h`, `tcxl*.h` | `libcxl.a` |
 | Turbo Vision | `tvision/tv.h` | `libtvision.a` (also link `-lncursesw`) |
