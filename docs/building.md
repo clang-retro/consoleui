@@ -5,7 +5,7 @@ refer to [Linux, macOS and other POSIX terminals](terminals.md).
 
 ## What you need
 
-- The clang-retro toolchain: clang, clang++, llvm-ar and JWlink. The
+- The clang-retro toolchain: clang, clang++, llvm-ar and omf-ld. The
   toolchain package has them in `bin/`.
 - An `i8086-msdos` sysroot with picolibc and the compiler-rt builtins.
   The C++ libraries (`libtui.a` and Turbo Vision) also need libc++.
