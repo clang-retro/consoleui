@@ -5,7 +5,7 @@
 #
 #   BIN      directory with clang
 #   SYSROOT  sysroot with the consoleui libraries (build-sysroot.sh)
-#   LD       wlink or JWlink (default: found by clang on its own path)
+#   LD       the linker, for --ld-path (default: omf-ld, next to clang)
 #   EMU2     emu2 (default: emu2 on PATH)
 #   DOSBOX   DOSBox, for the <graph.h> test (default: build it only)
 #   MODELS   memory models (default: tiny small medium compact large huge
