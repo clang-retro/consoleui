@@ -127,7 +127,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends clang-18 lld-18 llvm-18
       - name: Build the libraries and the tests
         run: |
-          flags="--target=${{ matrix.arch }}-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX11.sdk -fuse-ld=lld"
+          flags="--target=${{ matrix.arch }}-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX.sdk -fuse-ld=lld"
           export CC="clang-18 $flags" CXX="clang++-18 $flags" AR=llvm-ar-18
           export CFLAGS="-O2 -Wno-unused-command-line-argument"
           sh scripts/build-posix.sh prefix
