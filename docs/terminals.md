@@ -106,7 +106,7 @@ For macOS on Linux, use clang with the `macos11` sysroot of the toolchain
 package:
 
 ```sh
-flags="--target=arm64-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX11.sdk -fuse-ld=lld"
+flags="--target=arm64-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX.sdk -fuse-ld=lld"
 CC="clang $flags" CXX="clang++ $flags" AR=llvm-ar sh scripts/build-posix.sh prefix-macos
 ```
 
