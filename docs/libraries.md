@@ -10,17 +10,17 @@ draw on the whole screen:
 | `<graph.h>` | `-lgraph` | The graphics and text functions of Microsoft C 6.0 |
 | `<fastgraf.h>` | `-lgraph` | The `fg_` functions of the Fastgraph library |
 | `<curses.h>`, `<panel.h>` | `-lcurses` | PDCurses 3.9: X/Open and System V curses, with panels and the mouse |
-| `<cwin.h>` | `-lcwin` | Character Windows (CW, first named Character Oriented Windows or COW): the window system of the character-mode Microsoft applications, with its own programming interface; see [cwin.md](cwin.md) |
+| `<cwin.h>` | `-lcwin` | Character Windows (CW, first named Character Oriented Windows or COW): the window system of the character-mode Microsoft applications, with its own programming interface; refer to [cwin.md](cwin.md) |
 | `<tui.h>` | `-ltui` | A C++ text-mode window toolkit: menus, windows, dialogs, mouse |
-| `<cxlwin.h>`, `<tcxl.h>`, ... | `-lcxl` | The CXL 5.2 text-mode library and the TCXL 5.5 names, for old programs written for them; see [cxl.md](cxl.md) |
-| `<tvision/tv.h>` | `-ltvision` | Borland's Turbo Vision 2.0, in medium, large, huge and huge16; see [Turbo Vision](tvision.md) |
+| `<cxlwin.h>`, `<tcxl.h>`, ... | `-lcxl` | The CXL 5.2 text-mode library and the TCXL 5.5 names, for old programs written for them; refer to [cxl.md](cxl.md) |
+| `<tvision/tv.h>` | `-ltvision` | Borland's Turbo Vision 2.0, in medium, large, huge and huge16; refer to [Turbo Vision](tvision.md) |
 
 All of it but curses and Turbo Vision is new code under the Apache-2.0
 WITH LLVM-exception license. We wrote it from the documented behavior of
 those libraries. Curses is [PDCurses](https://pdcurses.org/), which is in
-the public domain (see [PDCurses](curses.md)). All libraries but
+the public domain (refer to [PDCurses](curses.md)). All libraries but
 `<cwin.h>` and Turbo Vision work in every memory model. `<cwin.h>` needs
-small, medium, large or huge (see [cwin.md](cwin.md)).
+small, medium, large or huge (refer to [cwin.md](cwin.md)).
 
 The C library of the DOS sysroot has the console functions of
 `<conio.h>`, and `<dos.h>` and `<i86.h>` have `int86`, `intdos`,

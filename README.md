@@ -3,30 +3,23 @@
 [![built with clang-retro](https://clang-retro.github.io/assets/brand/badges/built-with.svg)](https://clang-retro.github.io/)
 [![target: MS-DOS](https://clang-retro.github.io/assets/brand/badges/msdos.svg)](https://clang-retro.github.io/consoleui/)
 
-consoleui has the full-screen libraries for 16-bit DOS programs made with
-the [clang-retro toolchain](https://github.com/clang-retro/llvm):
-BGI, Microsoft C and Fastgraph graphics, PDCurses, Character Windows
-(`cwin`, the CW or COW interface), a C++ window toolkit (`tui`), CXL and
-TCXL, and Turbo Vision.
-They work in all memory models that have space for them. The toolchain
-package has them in its DOS sysroot.
+consoleui has the full-screen libraries for 16-bit DOS programs made
+with [clang-retro](https://github.com/clang-retro/llvm). It has BGI,
+Microsoft C and Fastgraph graphics, PDCurses, Character Windows, a C++
+window toolkit, CXL and TCXL, and Turbo Vision. The libraries work in
+all memory models that have space for them. The text-mode libraries
+also work in Linux and macOS terminals. The DOS sysroot of the
+toolchain package includes them.
 
-The text-mode libraries also work in Linux and macOS terminals. Refer to
-[docs/terminals.md](docs/terminals.md).
+## Get started
 
-## Quick start
-
-```sh
-clang --config=dos.cfg -Os demo.c -lgraph -o demo.exe
-clang --config=dos.cfg -mcmodel=small -Os menu.c -lcurses -o menu.exe
-```
+- [The libraries and how to link them](docs/libraries.md)
+- [Linux and macOS terminals](docs/terminals.md)
 
 ## Documentation
 
-- [The libraries](docs/libraries.md)
 - [Character Windows](docs/cwin.md)
 - [Building and testing](docs/building.md)
-- [Linux and macOS terminals](docs/terminals.md)
 - [Documentation site](https://clang-retro.github.io/consoleui/)
 
 ## License
