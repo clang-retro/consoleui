@@ -13,7 +13,7 @@ These parts come from other projects and keep their own licenses:
 
 - `curses/` is PDCurses 3.9, in the public domain, except
   `curses/demos/rain.c` and `curses/demos/worm.c`, which are under the
-  ncurses license (see [curses/README.md](../curses/README.md)). The
+  ncurses license (refer to [curses/README.md](../curses/README.md)). The
   clang-retro changes to its DOS port (the `PDC_CLANG_RETRO` parts of
   `curses/dos/pdcdos.h`, `pdcdisp.c` and `pdcscrn.c`) are under
   Apache-2.0 WITH LLVM-exception.
