@@ -11,13 +11,8 @@
 
 #include "graph.h"
 #include "graph-local.h"
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
-
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
 
 static struct {
     short mode;          /* the mode that _setvideomode set, or -1 */
@@ -891,21 +886,71 @@ _ellipse(short control, short x1, short y1, short x2, short y2)
     return r;
 }
 
+/* The dot product and the cross product of the vector (VX, VY) and the
+ * unit vector at angle D, in units of 1/16384. The cross product is
+ * positive when the vector is counterclockwise from angle D. */
+static long
+dot_at(int vx, int vy, int d)
+{
+    return (long)vx * __g_cos(d) + (long)vy * __g_sin(d);
+}
+
+static long
+cross_at(int vx, int vy, int d)
+{
+    return (long)vy * __g_cos(d) - (long)vx * __g_sin(d);
+}
+
 /* The angle in degrees (counterclockwise, 0 to the right) of the ray from
- * the center of the rectangle to (x, y), on the ellipse. */
+ * the center of the rectangle to (x, y), on the ellipse. The sine table
+ * gives the angle, so that the library does not need atan2 and the double
+ * math that comes with it. */
 static int
 angle_of(int x1, int y1, int x2, int y2, int x, int y)
 {
-    double cx = (x1 + x2) / 2.0, cy = (y1 + y2) / 2.0;
-    double rx = abs(x2 - x1) / 2.0, ry = abs(y2 - y1) / 2.0;
-    double dx = x - cx, dy = cy - y;
-    if (rx < 1)
-        rx = 1;
-    if (ry < 1)
-        ry = 1;
-    double a = atan2(dy / ry, dx / rx) * 180.0 / M_PI;
-    int d = (int)floor(a + 0.5);
-    return d < 0 ? d + 360 : d;
+    /* Twice the offset from the center and twice the radii, so that all
+     * values stay integers. A radius below 1 counts as 1. */
+    long rx = labs((long)x2 - x1), ry = labs((long)y2 - y1);
+    long dx = 2L * x - x1 - x2, dy = (long)y1 + y2 - 2L * y;
+    if (rx < 2)
+        rx = 2;
+    if (ry < 2)
+        ry = 2;
+    /* Keep each ratio and make the products fit in a long. */
+    while (labs(dx) > 0x7fff || rx > 0x7fff) {
+        dx /= 2;
+        rx /= 2;
+    }
+    while (labs(dy) > 0x7fff || ry > 0x7fff) {
+        dy /= 2;
+        ry /= 2;
+    }
+    /* (dx / rx, dy / ry) on the unit circle has the direction of
+     * (dx * ry, dy * rx). Make it small enough for 16-bit products. */
+    long vx = dx * ry, vy = dy * rx;
+    while (labs(vx) > 0x3fff || labs(vy) > 0x3fff) {
+        vx /= 2;
+        vy /= 2;
+    }
+    /* The angle with the largest dot product, in steps of 8 degrees. The
+     * vector is then less than 8 degrees from it. */
+    int best = 0;
+    long bestdot = dot_at((int)vx, (int)vy, 0);
+    for (int d = 8; d < 360; d += 8) {
+        long p = dot_at((int)vx, (int)vy, d);
+        if (p > bestdot) {
+            bestdot = p;
+            best = d;
+        }
+    }
+    /* The degree D below the vector: the cross product changes sign
+     * between D and D + 1. Round to the nearer of the two. */
+    int d = best - 8;
+    while (d < best + 7 && cross_at((int)vx, (int)vy, d + 1) >= 0)
+        d++;
+    if (cross_at((int)vx, (int)vy, d) > -cross_at((int)vx, (int)vy, d + 1))
+        d++;
+    return (d + 720) % 360;
 }
 
 /* Draw an arc or a pie, and keep its ends for _getarcinfo. */
